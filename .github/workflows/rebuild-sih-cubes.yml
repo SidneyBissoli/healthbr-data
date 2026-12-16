@@ -35,7 +35,7 @@ name: Rebuild SIH cubes
 #      janela regredida e mudança de escopo não pedida (autoteste do gate roda
 #      em `decide`, sobre o sidecar de 2023 do canal);
 #   3. o CONSUMIDOR de referência (sih-br-mcp, checkout público) sobe pelo
-#      stdio SOBRE os cubos novos com a superfície do baseline dele e responde
+#      stdio SOBRE os cubos novos com a superfície da trava dele e responde
 #      às três chamadas do smoke;
 #   e cubes-manifest.mjs --verify confere cada cubo com DuckDB contra o sidecar
 #   antes de assinar o manifesto. O frescor (o que está atrás) também é medido
@@ -277,10 +277,10 @@ jobs:
           cat delta.md >> "$GITHUB_STEP_SUMMARY"
 
       # Gate 3: o consumidor de referência sobe sobre os cubos NOVOS, expõe a
-      # superfície do baseline dele e responde às três chamadas.
+      # superfície da trava dele (surface.lock.json) e responde às três chamadas.
       - name: Smoke do consumidor sobre os cubos novos (gate)
         working-directory: consumer
-        run: node scripts/smoke-stdio.mjs --fixtures "$SIH_CUBOS_OUT" --baseline baselines/surface-stdio.json
+        run: node scripts/smoke-stdio.mjs --fixtures "$SIH_CUBOS_OUT" --lock surface.lock.json
 
       # Manifesto verificado (DuckDB) + cubos + sidecars + tabelas → sih/cubos/.
       - name: Publicar no canal (sih/cubos/)

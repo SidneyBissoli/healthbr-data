@@ -84,8 +84,9 @@ Shared mechanics every pipeline follows:
   workers (unix only, default 1 — use for bootstraps/backfills from the R2 mirror);
   persists **per month** (upload + manifest + CSV checkpoint); has an FTP circuit breaker
   (`SIH_FTP_FALHAS_LIMIAR`/`SIH_FTP_PROBE_TENTATIVAS`/`SIH_FTP_PROBE_ESPERA`) that exits
-  **75** when the DATASUS FTP is down — the orchestrator treats 75 as "resume next run",
-  not as a pipeline failure.
+  **75** when the DATASUS FTP is down and **76** when files published at the source were
+  left behind (never 0 in that case). What to fetch comes from the FTP listing, not from
+  the ano × mes × UF grid; FTP connections are reused across files.
 
 ## Sync + automated maintenance (the part that spans many files)
 
@@ -100,13 +101,18 @@ Shared mechanics every pipeline follows:
        1. restore data/controle_versao_*.csv checkpoints from r2:maintenance/checkpoints/
        2. scripts/maintenance/prepare_maintenance.py → which datasets to run (+ prunes CSVs)
        3. run pipelines in order sinasc → sipni-microdados → sipni-covid → sih-rd → sih-sp,
-          each under `timeout 14h` (sinasc 4h); log + checkpoints pushed to R2 after each
+          each under `timeout 14h` (sinasc 4h), 44h in total; whatever fails runs once more
+          in a second pass; log + checkpoints pushed to R2 after each
        4. commit + push controle CSVs as healthbr-maintenance-bot (this push re-triggers
           sync-check to refresh the dashboard, and sync-check then runs
           `gh workflow run rebuild-sih-cubes.yml` so stale SIH cubes are rebuilt)
-       5. write r2:maintenance/last-run.json ("started" left there = run died)
+       5. write r2:maintenance/last-run.json ("started" left there = run died; failures
+          carry the reason: `sih-sp(tempo-esgotado)`)
      then upload last-run.log and `hcloud server delete $(hostname)`
 .github/workflows/maintenance-reaper.yml (every 3h): deletes maint VPS that are off or >48h old
+.github/workflows/production-health.yml (daily + PRs): turns red when the last maintenance
+  failed, a dataset is >10 days behind or unmeasured (scripts/maintenance/veredito.py), or the
+  smoke contract with sih-br-mcp broke (scripts/pipeline/sih-cubos/consumer-smoke.sh)
 ```
 
 Automated datasets: sinasc, sih-rd, sih-sp, sipni-microdados, sipni-covid. Aggregates and dictionaries
@@ -121,8 +127,11 @@ are normal machine output — `git pull` before pushing; never rewrite them.
 ```bash
 # Syntax / unit checks that run on Windows (no network, no R2)
 "/c/Program Files/R/R-4.6.1/bin/Rscript.exe" -e "invisible(parse('scripts/pipeline/sih-pipeline-r.R'))"
-"/c/Program Files/R/R-4.6.1/bin/Rscript.exe" scripts/pipeline/sih-ftp-breaker-test.R   # 22 checks
+"/c/Program Files/R/R-4.6.1/bin/Rscript.exe" scripts/pipeline/sih-ftp-breaker-test.R   # 29 checks
 bash -n scripts/maintenance/run-maintenance.sh scripts/maintenance/inspect-last-run.sh
+bash scripts/maintenance/run-maintenance-test.sh   # second pass and failure reasons
+python scripts/maintenance/veredito_test.py        # daily verdict
+python scripts/maintenance/veredito.py             # the verdict itself, on the public channel
 python scripts/sync/sync_check_ftp_test.py   # FTP-down handling of the sync engine (also runs in sync-check.yml)
 
 # Sync engine locally (needs R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_ENDPOINT)

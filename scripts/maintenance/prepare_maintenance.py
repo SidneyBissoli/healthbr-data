@@ -101,11 +101,13 @@ def main():
 
         log(f"  {key}: missing={n_missing} outdated={n_outdated} -> rodar")
 
-        if key in CONTROLE_PRUNE and n_outdated > 0:
+        # "missing" entra na poda: partição que falta no canal mas consta do
+        # controle (upload ou manifesto falhou) seria pulada para sempre.
+        if key in CONTROLE_PRUNE:
             outdated_files = [
                 d["source"]["filename"]
                 for d in ds.get("details", [])
-                if d.get("status") == "outdated"
+                if d.get("status") in ("outdated", "missing")
                 and d.get("source", {}).get("filename")
             ]
             removed = prune_controle(repo_root, CONTROLE_PRUNE[key],

@@ -186,6 +186,19 @@ FTP_PROBE_TENTATIVAS  <- as.integer(Sys.getenv("SIH_FTP_PROBE_TENTATIVAS", "3"))
 FTP_PROBE_ESPERA_S    <- as.integer(Sys.getenv("SIH_FTP_PROBE_ESPERA", "300"))
 EXIT_FTP_INDISPONIVEL <- 75L
 
+# The run ended, but files the source publishes are still not redistributed
+# (download or persistence failed). Never exit 0 in that case: on 2026-12-15
+# sih-rd left 20 published files behind and was recorded as "OK".
+EXIT_INCOMPLETO <- 76L
+
+# Connection setup. From Europe the DATASUS FTP silently drops most SYNs; when
+# it accepts, it accepts at once. A short timeout plus a connection kept open
+# across files (see novo_handle_ftp) beats one 60 s attempt per file: the
+# 2026-12-15/16 run spent 2.043 failed connections that way.
+FTP_CONNECT_TIMEOUT_S  <- as.integer(Sys.getenv("SIH_FTP_CONNECT_TIMEOUT", "20"))
+LISTAGEM_TENTATIVAS    <- as.integer(Sys.getenv("SIH_LISTAGEM_TENTATIVAS", "15"))
+LISTAGEM_ESPERA_S      <- as.integer(Sys.getenv("SIH_LISTAGEM_ESPERA", "30"))
+
 # UFs (27 states)
 UFS <- c(
   "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO",
@@ -325,7 +338,18 @@ baixar_dbc_r2 <- function(nome, destino) {
 #'
 #' Returns list(ok = logical, motivo = "ok" | "missing" | "transient").
 #' A "missing" answer aborts the retry loop immediately.
-baixar_dbc <- function(url, destino, tentativas = 5) {
+#' `handle` is meant to be reused across files: libcurl keeps the FTP control
+#' connection open inside it, so only the first file pays for the connection.
+novo_handle_ftp <- function() {
+  curl::new_handle(
+    connecttimeout  = FTP_CONNECT_TIMEOUT_S,
+    timeout         = 600,
+    low_speed_limit = 1000,
+    low_speed_time  = 120
+  )
+}
+
+baixar_dbc <- function(url, destino, tentativas = 5, handle = novo_handle_ftp()) {
   motivo <- "transient"
   for (i in seq_len(tentativas)) {
     erro <- NULL
@@ -333,15 +357,7 @@ baixar_dbc <- function(url, destino, tentativas = 5) {
       erro <- baixar_dbc_r2(basename(url), destino)
     } else {
       tryCatch({
-        curl::curl_download(
-          url, destino, quiet = TRUE,
-          handle = curl::new_handle(
-            connecttimeout  = 60,
-            timeout         = 600,
-            low_speed_limit = 1000,
-            low_speed_time  = 120
-          )
-        )
+        curl::curl_download(url, destino, quiet = TRUE, handle = handle)
       }, error = function(e) erro <<- e$message)
     }
 
@@ -362,6 +378,80 @@ baixar_dbc <- function(url, destino, tentativas = 5) {
   list(ok = FALSE, motivo = motivo)
 }
 
+# --- Source listing -----------------------------------------------------------
+# The listing, not the ano x mes x UF grid, says what exists. Until 2026-12-16
+# the pipeline asked for every combination absent from the control CSV — 199
+# files for SP and 74 for RD that DATASUS never published (e.g. SP 1997-01 to
+# 1997-05) — and each one cost a connection: 5h07 of the SP run before its
+# first real file, which is what pushed it over the 14 h limit.
+
+#' Parse an FTP LIST (Windows/IIS or Unix format) into nome (upper) + tamanho
+parse_lista_ftp <- function(texto) {
+  linhas <- trimws(unlist(strsplit(texto, "\r?\n")))
+  partes <- strsplit(linhas[nzchar(linhas)], "\\s+")
+  num    <- function(x) if (grepl("^[0-9]+$", x)) as.numeric(x) else NA_real_
+  nome    <- vapply(partes, function(p) toupper(p[length(p)]), character(1))
+  tamanho <- vapply(partes, function(p) {
+    n <- length(p)
+    if (n == 4) num(p[3]) else if (n >= 9) num(p[5]) else NA_real_
+  }, numeric(1))
+  ok <- !is.na(tamanho) & grepl("\\.DBC$", nome)
+  data.frame(nome = nome[ok], tamanho = tamanho[ok], stringsAsFactors = FALSE)
+}
+
+#' Read both FTP directories (or the raw mirror) once, before any download.
+#' Returns data.frame(era, nome, tamanho), or NULL if the source never answered.
+listar_fonte <- function(tentativas = LISTAGEM_TENTATIVAS, esperar = Sys.sleep,
+                         ler = NULL) {
+  if (FONTE == "r2") {
+    out <- suppressWarnings(system2("rclone", c(
+      "lsf", "--format", "sp", "--separator", "' '",
+      shQuote(glue("{RCLONE_REMOTE}:{R2_BUCKET}/{R2_RAW_PREFIX}/"))),
+      stdout = TRUE, stderr = FALSE))
+    p <- strsplit(out[nzchar(out)], " ", fixed = TRUE)
+    if (length(p) == 0) return(NULL)
+    d <- data.frame(nome = toupper(vapply(p, `[`, "", 2)),
+                    tamanho = as.numeric(vapply(p, `[`, "", 1)),
+                    stringsAsFactors = FALSE)
+    return(rbind(cbind(era = "moderna", d), cbind(era = "antiga", d)))
+  }
+  if (is.null(ler)) {
+    h   <- novo_handle_ftp()
+    ler <- function(url) rawToChar(curl::curl_fetch_memory(url, handle = h)$content)
+  }
+  partes <- list()
+  for (era in c("moderna", "antiga")) {
+    url <- if (era == "moderna") FTP_MODERNA else FTP_ANTIGA
+    for (i in seq_len(tentativas)) {
+      d <- tryCatch(parse_lista_ftp(ler(url)), error = function(e) {
+        cat(glue("  FTP listing ({era}) {i}/{tentativas} failed: {conditionMessage(e)}"), "\n")
+        NULL
+      })
+      # An empty listing is a failed read, never "DATASUS published nothing"
+      if (!is.null(d) && nrow(d) > 0) {
+        partes[[era]] <- cbind(era = era, d)
+        break
+      }
+      if (i < tentativas) esperar(LISTAGEM_ESPERA_S)
+    }
+    if (is.null(partes[[era]])) return(NULL)
+  }
+  do.call(rbind, unname(partes))
+}
+
+#' Keep only the grid rows the source publishes
+filtrar_grade <- function(grade, lista) {
+  era <- ifelse(grade$ano >= 2008, "moderna", "antiga")
+  grade[paste(era, toupper(grade$arquivo)) %in% paste(lista$era, lista$nome), ,
+        drop = FALSE]
+}
+
+#' UFs of a month that are published and not yet in the control CSV
+ufs_pendentes <- function(grade, ano, mes, controle) {
+  grade$uf[grade$ano == ano & grade$mes == mes &
+             !(grade$arquivo %in% controle$arquivo)]
+}
+
 # --- FTP circuit breaker ------------------------------------------------------
 # State lives in an environment so it can be updated from inside functions.
 # Only the parent process updates it (forked prefetch workers report back
@@ -370,6 +460,7 @@ baixar_dbc <- function(url, destino, tentativas = 5) {
 .ftp$falhas_seguidas <- 0L
 .ftp$indisponivel    <- FALSE
 .ftp$parou_em        <- NA_character_
+.ftp$handle          <- NULL   # connection reused by the sequential path
 
 #' Register download outcomes ("ok"/"missing"/"transient") in the breaker
 #'
@@ -438,39 +529,41 @@ verificar_saude_ftp <- function(probe = ftp_responde, esperar = Sys.sleep) {
 #' idle). Forked workers require unix; on Windows this is a no-op and the
 #' sequential fallback in processar_arquivo() downloads anything missing.
 #'
+#' Each worker takes a batch of files and downloads them over ONE connection
+#' (one handle), so a month costs `conexoes` connections, not one per file.
+#'
 #' Returns a named character vector uf -> "ok" | "missing" | "transient"
 #' (empty on Windows / nothing pending). Files reported "missing" are not
-#' retried by the sequential path. Work is done in chunks so the circuit
-#' breaker can stop early when the FTP is down instead of burning the
-#' whole month's worth of timeouts.
-prefetch_mes <- function(ano, mes, controle, conexoes = 4) {
-  if (.Platform$OS.type != "unix") return(character(0))
-
-  pendentes <- UFS[!vapply(
-    UFS,
-    function(uf) info_arquivo(uf, ano, mes)$nome %in% controle$arquivo,
-    logical(1)
-  )]
-  if (length(pendentes) == 0) return(character(0))
+#' retried by the sequential path. A worker gives up after two files in a row
+#' failing, so an FTP that is down reaches the circuit breaker quickly.
+prefetch_mes <- function(ano, mes, pendentes, conexoes = 4) {
+  if (.Platform$OS.type != "unix" || length(pendentes) == 0) return(character(0))
+  if (!verificar_saude_ftp()) return(character(0))
 
   dir_create(DIR_TEMP)
-  resultados <- character(0)
-  chunks <- split(pendentes, ceiling(seq_along(pendentes) / (conexoes * 2)))
-  for (chunk in chunks) {
-    if (!verificar_saude_ftp()) break
-    res <- parallel::mclapply(chunk, function(uf) {
+  lotes <- split(pendentes, rep_len(seq_len(conexoes), length(pendentes)))
+  res <- parallel::mclapply(lotes, function(ufs) {
+    h      <- novo_handle_ftp()
+    falhas <- 0L
+    vapply(ufs, function(uf) {
       arq     <- info_arquivo(uf, ano, mes)
       destino <- file.path(DIR_TEMP, arq$nome)
       if (file_exists(destino) && file.info(destino)$size > 0) return("ok")
-      baixar_dbc(arq$url, destino)$motivo
-    }, mc.cores = conexoes)
-    # a worker that died returns a try-error: treat as transient
-    res <- vapply(res, function(r) if (is.character(r)) r else "transient",
-                  character(1))
-    names(res) <- chunk
-    registrar_resultado_ftp(res)
-    resultados <- c(resultados, res)
-  }
+      if (falhas >= 2L) return("transient")
+      motivo <- baixar_dbc(arq$url, destino, handle = h)$motivo
+      falhas <<- if (motivo == "transient") falhas + 1L else 0L
+      motivo
+    }, character(1))
+  }, mc.cores = conexoes)
+  # a worker that died returns a try-error: all its files count as transient
+  resultados <- unlist(unname(Map(function(r, ufs) {
+    if (is.character(r) && !inherits(r, "try-error") && length(r) == length(ufs)) {
+      stats::setNames(r, ufs)
+    } else {
+      stats::setNames(rep("transient", length(ufs)), ufs)
+    }
+  }, res, lotes)))
+  registrar_resultado_ftp(resultados)
   resultados
 }
 
@@ -527,12 +620,19 @@ update_manifest_r2 <- function(ano, dir_staging, controle, mes = NULL) {
 
   # Load existing manifest from R2
 
-  manifest <- tryCatch({
-    raw <- system2("rclone", c("cat", shQuote(manifest_r2)),
-                   stdout = TRUE, stderr = TRUE)
+  # Only a manifest confirmed absent starts from scratch. A failed read must
+  # stop here: starting new would overwrite ~11 thousand partitions with the
+  # ones of this month.
+  existe <- suppressWarnings(system2("rclone", c("lsf", shQuote(manifest_r2)),
+                                     stdout = TRUE, stderr = FALSE))
+  if ((attr(existe, "status") %||% 0L) != 0L) stop("could not check manifest.json on R2")
+  manifest <- if (length(existe) > 0 && nzchar(existe[1])) {
+    raw <- suppressWarnings(system2("rclone", c("cat", shQuote(manifest_r2)),
+                                    stdout = TRUE, stderr = FALSE))
+    if ((attr(raw, "status") %||% 0L) != 0L) stop("could not read manifest.json from R2")
     jsonlite::fromJSON(paste(raw, collapse = "\n"), simplifyVector = FALSE)
-  }, error = function(e) {
-    cat(glue("  manifest: not found, starting new: {e$message}"), "\n")
+  } else {
+    cat("  manifest: not found, starting new\n")
     list(
       manifest_version = "1.0.0",
       dataset          = R2_PREFIX,
@@ -540,7 +640,7 @@ update_manifest_r2 <- function(ano, dir_staging, controle, mes = NULL) {
       pipeline_version = "1.0.0",
       partitions       = list()
     )
-  })
+  }
 
   rows_this_year <- controle |> filter(ano == !!ano)
   if (!is.null(mes)) {
@@ -607,9 +707,10 @@ update_manifest_r2 <- function(ano, dir_staging, controle, mes = NULL) {
   manifest$git_commit       <- GIT_COMMIT
 
   jsonlite::write_json(manifest, tmp_manifest, auto_unbox = TRUE, pretty = TRUE)
-  system2("rclone", c("copyto", shQuote(tmp_manifest), shQuote(manifest_r2),
-                       "--transfers", "16", "--checkers", "32",
-                       "--s3-no-check-bucket"))
+  st <- system2("rclone", c("copyto", shQuote(tmp_manifest), shQuote(manifest_r2),
+                            "--transfers", "16", "--checkers", "32",
+                            "--s3-no-check-bucket"))
+  if (st != 0L) stop("could not write manifest.json to R2")
   escopo <- if (is.null(mes)) glue("year {ano}") else glue("{ano}-{mes}")
   cat(glue("  manifest: updated ({nrow(rows_this_year)} partitions, {escopo})"), "\n")
 }
@@ -659,7 +760,8 @@ processar_arquivo <- function(uf, ano, mes, controle, prefetch = character(0)) {
     if (!verificar_saude_ftp()) {
       return(list(status = "ftp_down", n = 0))
     }
-    dl <- baixar_dbc(url, destino_dbc)
+    if (is.null(.ftp$handle)) .ftp$handle <- novo_handle_ftp()
+    dl <- baixar_dbc(url, destino_dbc, handle = .ftp$handle)
     # Feeds the circuit breaker when running in the parent process; a forked
     # worker (SIH_WORKERS > 1) cannot touch the parent's state, so the motive
     # is also returned and the parent registers it.
@@ -679,7 +781,11 @@ processar_arquivo <- function(uf, ano, mes, controle, prefetch = character(0)) {
     }
   )
 
-  if (is.null(df) || nrow(df) == 0) {
+  if (is.null(df)) {
+    file_delete(destino_dbc)
+    return(list(status = "error", n = 0, msg = "unreadable .dbc"))
+  }
+  if (nrow(df) == 0) {
     file_delete(destino_dbc)
     return(list(status = "empty", n = 0))
   }
@@ -754,8 +860,8 @@ cat(glue("Months:   {length(MESES)} per year"), "\n\n")
 t_inicio <- Sys.time()
 
 # --- File grid ----------------------------------------------------------------
-# For the current year (2026), only months 01–05 are expected (partial year).
-# The pipeline will naturally handle missing months as "unavailable".
+# Combinations the source does not publish (early-era gaps, months to come) are
+# dropped right below, using the FTP listing.
 
 grade <- expand.grid(
   uf  = UFS,
@@ -772,7 +878,18 @@ grade <- expand.grid(
 cat(glue("File grid: {nrow(grade)} combinations (ano x mes x UF)"), "\n")
 
 controle <- carregar_controle()
-cat(glue("Already processed (version control): {nrow(controle)}"), "\n\n")
+cat(glue("Already processed (version control): {nrow(controle)}"), "\n")
+
+lista <- listar_fonte()
+if (is.null(lista)) {
+  cat("\nPipeline stopped before starting: the source listing never answered. ",
+      "Nothing was changed; the next run resumes.\nFTP_INDISPONIVEL\n", sep = "")
+  quit(save = "no", status = EXIT_FTP_INDISPONIVEL)
+}
+n_grade_total <- nrow(grade)
+grade <- filtrar_grade(grade, lista)
+cat(glue("Published at the source: {nrow(grade)} of {n_grade_total} combinations"), "\n")
+cat(glue("Pending: {sum(!(grade$arquivo %in% controle$arquivo))}"), "\n\n")
 
 # --- Process year by year -----------------------------------------------------
 
@@ -781,16 +898,10 @@ dir_staging <- file.path(DIR_TEMP, "staging_parquet")
 n_total_registros  <- 0
 n_novos            <- 0
 n_indisponiveis    <- 0
-n_inalterados      <- 0
+n_inalterados      <- sum(grade$arquivo %in% controle$arquivo)
 n_erros            <- 0
 n_ftp_down         <- 0
-
-# Meses estritamente futuros nunca existem no FTP — não vale nem uma conexão
-ano_atual <- as.integer(format(Sys.Date(), "%Y"))
-mes_atual <- as.integer(format(Sys.Date(), "%m"))
-mes_futuro <- function(ano, mes) {
-  ano > ano_atual || (ano == ano_atual && as.integer(mes) > mes_atual)
-}
+vazios_na_fonte    <- character(0)   # published with zero records: nothing to redistribute
 
 for (ano in ANO_INICIO:ANO_FIM) {
 
@@ -803,15 +914,16 @@ for (ano in ANO_INICIO:ANO_FIM) {
   registros_no_ano <- 0
 
   for (mes in MESES) {
-    if (mes_futuro(ano, mes)) break
     if (.ftp$indisponivel) break
+    pendentes <- ufs_pendentes(grade, ano, mes, controle)
+    if (length(pendentes) == 0) next
 
     # Staging por mês: a persistência acontece ao fim de cada mês, então o
     # diretório é zerado aqui para o upload conter só o mês corrente
     if (dir_exists(dir_staging)) fs::dir_delete(dir_staging)
     dir_create(dir_staging)
 
-    prefetch <- prefetch_mes(ano, mes, controle)
+    prefetch <- prefetch_mes(ano, mes, pendentes)
 
     novos_no_mes     <- 0
     registros_no_mes <- 0
@@ -822,29 +934,22 @@ for (ano in ANO_INICIO:ANO_FIM) {
     # dies (OOM, segfault in read.dbc) surfaces as a try-error → "error".
     resultados_par <- NULL
     if (WORKERS > 1) {
-      pendentes <- UFS[!vapply(
-        UFS, function(uf) info_arquivo(uf, ano, mes)$nome %in% controle$arquivo,
-        logical(1))]
-      if (length(pendentes) > 0) {
-        res <- parallel::mclapply(
-          pendentes,
-          function(uf) processar_arquivo(uf, ano, mes, controle, prefetch),
-          mc.cores = min(WORKERS, length(pendentes)), mc.preschedule = FALSE)
-        names(res) <- pendentes
-        resultados_par <- lapply(res, function(r) {
-          if (is.list(r) && !is.null(r$status)) r
-          else list(status = "error", n = 0,
-                    msg = trimws(gsub("\\s+", " ", paste(as.character(r), collapse = " "))))
-        })
-      }
+      res <- parallel::mclapply(
+        pendentes,
+        function(uf) processar_arquivo(uf, ano, mes, controle, prefetch),
+        mc.cores = min(WORKERS, length(pendentes)), mc.preschedule = FALSE)
+      names(res) <- pendentes
+      resultados_par <- lapply(res, function(r) {
+        if (is.list(r) && !is.null(r$status)) r
+        else list(status = "error", n = 0,
+                  msg = trimws(gsub("\\s+", " ", paste(as.character(r), collapse = " "))))
+      })
     }
 
-    for (uf in UFS) {
+    for (uf in pendentes) {
 
-      resultado <- if (!is.null(resultados_par) && uf %in% names(resultados_par)) {
+      resultado <- if (!is.null(resultados_par)) {
         resultados_par[[uf]]
-      } else if (WORKERS > 1) {
-        list(status = "unchanged", n = 0)   # not pending → already in controle
       } else {
         processar_arquivo(uf, ano, mes, controle, prefetch)
       }
@@ -853,13 +958,8 @@ for (ano in ANO_INICIO:ANO_FIM) {
         registrar_resultado_ftp(resultado$ftp_motivo)
       }
 
-      if (resultado$status == "unchanged") {
-        n_inalterados <- n_inalterados + 1
-        next
-      }
-
       if (resultado$status == "error") {
-        cat(glue("  {info_arquivo(uf, ano, mes)$nome}: ERROR in worker: {resultado$msg}"), "\n")
+        cat(glue("  {info_arquivo(uf, ano, mes)$nome}: ERROR: {resultado$msg}"), "\n")
         n_erros <- n_erros + 1
         next
       }
@@ -870,14 +970,16 @@ for (ano in ANO_INICIO:ANO_FIM) {
       }
 
       if (resultado$status == "unavailable") {
-        # Only log at debug level — many months in partial year will be unavailable
+        # The listing says it exists, so this is a failed download — say so
+        cat(glue("  {info_arquivo(uf, ano, mes)$nome}: NOT DOWNLOADED ",
+                 "(published at the source; stays pending)"), "\n")
         n_indisponiveis <- n_indisponiveis + 1
         next
       }
 
       if (resultado$status == "empty") {
-        cat(glue("  {info_arquivo(uf, ano, mes)$nome}: empty"), "\n")
-        n_erros <- n_erros + 1
+        cat(glue("  {info_arquivo(uf, ano, mes)$nome}: empty at the source"), "\n")
+        vazios_na_fonte <- c(vazios_na_fonte, info_arquivo(uf, ano, mes)$nome)
         next
       }
 
@@ -922,19 +1024,24 @@ for (ano in ANO_INICIO:ANO_FIM) {
       cat(glue("\n  Persisting {ano}-{mes}: {novos_no_mes} files, ",
                "{format(registros_no_mes, big.mark = '.')} rows..."), "\n")
 
-      tryCatch({
+      persistiu <- tryCatch({
         upload_para_r2(dir_staging)
-
-        tryCatch({
-          update_manifest_r2(ano, dir_staging, controle, mes = mes)
-          cat(glue("  {ano}-{mes}: uploaded + manifest updated."), "\n")
-        }, error = function(e) {
-          cat(glue("  manifest: WARNING - failed: {e$message}"), "\n")
-        })
+        update_manifest_r2(ano, dir_staging, controle, mes = mes)
+        cat(glue("  {ano}-{mes}: uploaded + manifest updated."), "\n")
+        TRUE
       }, error = function(e) {
-        cat(glue("  ERROR upload {ano}-{mes}: {e$message}"), "\n")
-        n_erros <<- n_erros + 1
+        cat(glue("  ERROR persisting {ano}-{mes}: {e$message}"), "\n")
+        FALSE
       })
+
+      # Not persisted = not processed: the month leaves the control CSV and is
+      # redone, instead of being skipped forever as "already processed".
+      if (!persistiu) {
+        n_erros  <- n_erros + 1
+        controle <- controle |>
+          filter(!(arquivo %in% grade$arquivo[grade$ano == ano & grade$mes == mes &
+                                                grade$uf %in% pendentes]))
+      }
 
       # Checkpoint (local + R2) — a próxima rodada retoma daqui
       salvar_controle(controle)
@@ -978,9 +1085,10 @@ cat(strrep("=", 70), "\n\n")
 
 cat(glue("New:          {n_novos}"), "\n")
 cat(glue("Unchanged:    {n_inalterados}"), "\n")
-cat(glue("Unavailable:  {n_indisponiveis}"), "\n")
+cat(glue("Not downloaded: {n_indisponiveis}"), "\n")
 cat(glue("Skipped (FTP down): {n_ftp_down}"), "\n")
-cat(glue("Errors/empty: {n_erros}"), "\n")
+cat(glue("Empty at the source: {length(vazios_na_fonte)}"), "\n")
+cat(glue("Errors:       {n_erros}"), "\n")
 cat(glue("New rows:     {format(n_total_registros, big.mark = '.')}"), "\n")
 cat(glue("Total time:   {duracao} min"), "\n\n")
 
@@ -1012,15 +1120,16 @@ cat(strrep("=", 70), "\n\n")
 ctrl_final           <- carregar_controle()
 arquivos_processados <- ctrl_final$arquivo
 
+# `grade` holds only what the source publishes, so anything left here is a file
+# we failed to redistribute — never an "expected" gap.
 faltantes <- grade |>
-  filter(!(arquivo %in% arquivos_processados))
+  filter(!(arquivo %in% arquivos_processados), !(arquivo %in% vazios_na_fonte))
 
 if (nrow(faltantes) == 0) {
-  cat("All files in the grid are in version control.\n")
+  cat("All files published at the source are in version control.\n")
 } else {
-  # Distinguish truly missing from expected-unavailable (e.g. future months)
-  cat(glue("NOTE: {nrow(faltantes)} file(s) NOT in version control."), "\n")
-  cat("This is expected for partial years (e.g. 2026) and early-era gaps.\n\n")
+  cat(glue("INCOMPLETE: {nrow(faltantes)} file(s) published at the source ",
+           "and NOT redistributed."), "\n\n")
 
   # Show summary by year
   faltantes |>
@@ -1046,6 +1155,12 @@ if (.ftp$indisponivel) {
            "the next run resumes automatically.\n"))
   cat("FTP_INDISPONIVEL\n")
   quit(save = "no", status = EXIT_FTP_INDISPONIVEL)
+}
+
+if (nrow(faltantes) > 0 || n_erros > 0) {
+  cat(glue("\nPipeline INCOMPLETE: {nrow(faltantes)} file(s) pending, ",
+           "{n_erros} error(s). Everything else is persisted.\n"), "\n")
+  quit(save = "no", status = EXIT_INCOMPLETO)
 }
 
 cat("\nPipeline complete.\n")

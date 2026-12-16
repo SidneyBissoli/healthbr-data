@@ -212,5 +212,40 @@ class ResumoAnuncia(unittest.TestCase):
         self.assertLess(corpo.index('"partitions"'), 1024)
 
 
+class Atraso(unittest.TestCase):
+    """track_lag: desde quando cada partição está atrás da fonte (2026-12-16)."""
+
+    def rodar(self, atual, antes):
+        sync_check.track_lag({"d": atual}, {"d": antes}, "T2")
+        return atual
+
+    def test_guarda_a_primeira_vez_e_esquece_o_que_foi_consertado(self):
+        d = self.rodar(
+            {"status": "outdated", "details": [
+                {"partition": "a", "status": "outdated"},
+                {"partition": "b", "status": "in_sync"},
+                {"partition": "c", "status": "missing"}]},
+            {"behind_since": {"a": "T1", "b": "T1"}})
+        self.assertEqual(d["behind_since"], {"a": "T1", "c": "T2"})
+        self.assertEqual(d["last_measured_at"], "T2")
+
+    def test_rodada_sem_medicao_nao_prova_nem_apaga(self):
+        d = self.rodar({"status": "check_failed", "details": []},
+                       {"behind_since": {"a": "T1"}, "last_measured_at": "T1"})
+        self.assertEqual((d["behind_since"], d["last_measured_at"]), ({"a": "T1"}, "T1"))
+
+    def test_vazio_na_fonte_nao_e_faltante_ate_mudar_de_tamanho(self):
+        original = sync_check.load_manifest
+        sync_check.load_manifest = lambda *_: {"partitions": {"x": {}}}
+        self.addCleanup(setattr, sync_check, "load_manifest", original)
+
+        def faltando(tamanho):
+            listagem = {"success": True, "files": {"SPAP0710.DBC": tamanho}}
+            r, _ = sync_check.check_sih(None, listagem, "sih-sp")
+            return r["summary"].get("missing", 0)
+
+        self.assertEqual((faltando(619), faltando(5000)), (0, 1))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

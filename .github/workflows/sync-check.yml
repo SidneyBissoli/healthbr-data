@@ -16,7 +16,7 @@ permissions:
 jobs:
   sync-check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45   # três listagens do FTP, até 10 tentativas cada
 
     steps:
       - uses: actions/checkout@v7

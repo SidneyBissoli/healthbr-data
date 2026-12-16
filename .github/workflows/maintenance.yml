@@ -125,17 +125,23 @@ jobs:
       # Sobrescreve o resumo da rodada anterior ANTES de criar a VPS: se a
       # manutenção morrer sem gravar o dela, o last-run.json fica "started" —
       # sinal inequívoco de rodada morta (em vez de um "success" antigo).
+      # O resultado da última rodada TERMINADA segue em `previous`: sem ele, a
+      # falha de uma semana sumia assim que a rodada seguinte começava.
       - name: Mark run as started
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
-          jq -n --arg run_id "${{ github.run_id }}" \
+          URL="--endpoint-url ${{ secrets.R2_ENDPOINT }}"
+          aws s3 cp s3://healthbr-data/maintenance/last-run.json anterior.json $URL \
+            || echo '{}' > anterior.json
+          jq -n --slurpfile a anterior.json \
+            --arg run_id "${{ github.run_id }}" \
             --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg reason "${{ inputs.reason }}" \
-            '{status: "started", run_id: $run_id, timestamp: $ts, reason: $reason}' \
-            | aws s3 cp - s3://healthbr-data/maintenance/last-run.json \
-              --endpoint-url "${{ secrets.R2_ENDPOINT }}"
+            '{status: "started", run_id: $run_id, timestamp: $ts, reason: $reason,
+              previous: ($a[0] | if .status == "started" then .previous else . end)}' \
+            | aws s3 cp - s3://healthbr-data/maintenance/last-run.json $URL
 
       - name: Render cloud-init user data
         env:

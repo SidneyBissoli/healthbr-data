@@ -11,13 +11,17 @@
 # ==============================================================================
 
 suppressPackageStartupMessages(library(glue))
+FONTE <- "ftp"
 
 # --- Extrair definições do pipeline sem executá-lo ----------------------------
 exprs <- parse("scripts/pipeline/sih-pipeline-r.R")
 alvo  <- c("classificar_erro_ftp", "registrar_resultado_ftp",
            "verificar_saude_ftp", ".ftp",
            "FTP_FALHAS_LIMIAR", "FTP_PROBE_TENTATIVAS", "FTP_PROBE_ESPERA_S",
-           "EXIT_FTP_INDISPONIVEL")
+           "EXIT_FTP_INDISPONIVEL", "EXIT_INCOMPLETO",
+           "parse_lista_ftp", "listar_fonte", "filtrar_grade", "ufs_pendentes",
+           "LISTAGEM_TENTATIVAS", "LISTAGEM_ESPERA_S", "FTP_CONNECT_TIMEOUT_S",
+           "FTP_MODERNA", "FTP_ANTIGA")
 for (e in exprs) {
   if (!(is.call(e) && identical(e[[1]], as.name("<-")))) next
   lhs <- e[[2]]
@@ -102,7 +106,41 @@ i <- 0
 r2 <- verificar_saude_ftp(probe = function() { i <<- i + 1; TRUE }, esperar = sem_espera)
 check("uma vez indisponível, não sonda de novo e segue FALSE", isFALSE(r2) && i == 0)
 
+cat("\n[listagem da fonte] o que existe vem do LIST, não da grade\n")
+moderna <- paste0("12-13-26  12:28AM              2710886 SPTO2609.dbc\r\n",
+                  "12-13-26  12:28AM              2581206 spto2610.DBC\r\n",
+                  "10-31-13  02:15PM       <DIR>          Antigos\r\n")
+antiga  <- "06-19-18  05:55PM                 7852 SPAC9706.dbc\r\n"
+d <- parse_lista_ftp(moderna)
+check("lê nome (maiúsculo) e tamanho, ignora diretório",
+      identical(d$nome, c("SPTO2609.DBC", "SPTO2610.DBC")) && d$tamanho[1] == 2710886)
+check("lê também o formato Unix",
+      parse_lista_ftp("-rw-r--r-- 1 u g 123 Jan 01 10:00 RDAC0801.dbc")$tamanho == 123)
+
+ler_ok <- function(url) if (url == FTP_MODERNA) moderna else antiga
+lista  <- listar_fonte(esperar = sem_espera, ler = ler_ok)
+grade  <- data.frame(uf = c("AC", "AC", "TO", "TO", "TO"),
+                     mes = c("01", "06", "09", "10", "11"),
+                     ano = c(1997L, 1997L, 2026L, 2026L, 2026L),
+                     arquivo = c("SPAC9701.dbc", "SPAC9706.dbc", "SPTO2609.dbc",
+                                 "SPTO2610.dbc", "SPTO2611.dbc"))
+g <- filtrar_grade(grade, lista)
+check("combinação nunca publicada sai da grade (o caso das 5h de 2026-12-15)",
+      identical(g$arquivo, c("SPAC9706.dbc", "SPTO2609.dbc", "SPTO2610.dbc")))
+controle <- data.frame(arquivo = c("SPAC9706.dbc", "SPTO2609.dbc"))
+check("pendente = publicado e fora do controle",
+      identical(ufs_pendentes(g, 2026L, "10", controle), "TO") &&
+        length(ufs_pendentes(g, 2026L, "09", controle)) == 0)
+n <- 0
+lista2 <- listar_fonte(esperar = sem_espera, ler = function(url) {
+  n <<- n + 1; if (n == 1) stop("Timeout was reached"); ler_ok(url) })
+check("falha e recupera na tentativa seguinte", identical(lista2, lista))
+check("fonte muda ou listagem vazia devolve NULL, nunca 'nada publicado'",
+      is.null(listar_fonte(tentativas = 2, esperar = sem_espera, ler = function(u) stop("x"))) &&
+        is.null(listar_fonte(tentativas = 2, esperar = sem_espera, ler = function(u) "")))
+
 cat("\n[constantes]\n")
+check("exit code de rodada incompleta é 76, distinto do FTP fora (75)", EXIT_INCOMPLETO == 76L)
 check("exit code de FTP indisponível é 75 (EX_TEMPFAIL)", EXIT_FTP_INDISPONIVEL == 75L)
 check("limiar/probes/espera são inteiros positivos",
       all(c(FTP_FALHAS_LIMIAR, FTP_PROBE_TENTATIVAS, FTP_PROBE_ESPERA_S) > 0))

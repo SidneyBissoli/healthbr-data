@@ -30,6 +30,11 @@ R2_REMOTE="r2:healthbr-data"
 T_INICIO=$(date -u +%s)
 FALHAS=()
 RODADOS=()
+# Teto da rodada inteira: 44h, abaixo das 48h em que o reaper derruba a VPS
+LIMITE_TOTAL_S="${LIMITE_TOTAL_S:-158400}"
+ESPERA_PASSADA_S="${ESPERA_PASSADA_S:-1800}"
+RC_NAO_REPETIR=90   # pulado por condição que a segunda passada não muda
+MOTIVO_PULO=""
 
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 
@@ -46,6 +51,80 @@ publicar_progresso() {
       --s3-no-check-bucket 2>/dev/null || true
   done
 }
+
+# Traduz o código de saída no motivo que vai para last-run.json. Um nome de
+# dataset sem motivo ("sih-sp") não dizia se o FTP caiu, se o tempo acabou ou
+# se o pipeline quebrou — só o log dizia.
+motivo_da_falha() {
+  case "$1" in
+    0) echo "ok" ;;
+    75) echo "ftp-indisponivel" ;;      # EX_TEMPFAIL: a fonte não respondeu
+    76) echo "incompleto" ;;            # há arquivo publicado que não entrou
+    124|137) echo "tempo-esgotado" ;;   # timeout / --kill-after
+    *) echo "erro-$1" ;;
+  esac
+}
+
+# Roda um pipeline com timeout e devolve o código de saída dele.
+# O timeout faz um pipeline travado (FTP preso, worker morto) virar falha
+# registrada em vez de rodada eterna; com os checkpoints, o custo de um kill é
+# só o lote em andamento.
+rodar_pipeline() {
+  local ds="$1" restante="$2" teto=50400 n_boot
+  [ "$ds" = "sinasc" ] && teto=14400
+  [ "$restante" -lt "$teto" ] && teto="$restante"
+
+  # Guarda: um bootstrap desse módulo em VPS dedicada (launch-bootstrap-vps.sh,
+  # label modulo=<ds>) escreve no mesmo prefixo — nunca rodar em paralelo
+  if [ -n "${HCLOUD_TOKEN:-}" ] && command -v hcloud >/dev/null 2>&1; then
+    n_boot=$(hcloud server list --selector "healthbr=bootstrap,modulo=$ds" -o json 2>/dev/null \
+               | jq length 2>/dev/null || echo 0)
+    if [ "${n_boot:-0}" != "0" ]; then
+      log "--- $ds: bootstrap em andamento em VPS dedicada — pulando nesta rodada ---"
+      MOTIVO_PULO="bootstrap-em-andamento"
+      return "$RC_NAO_REPETIR"
+    fi
+  fi
+
+  case "$ds" in
+    sinasc)
+      timeout --kill-after=5m "$teto" Rscript scripts/pipeline/sinasc-pipeline-r.R
+      ;;
+    sih-rd|sih-sp)
+      # sih-rd → SIH_TIPO=RD (sih/rd/), sih-sp → SIH_TIPO=SP (sih/sp/).
+      # Saídas próprias: 75 (FTP fora do ar) e 76 (incompleto); nos dois casos
+      # o que foi feito está persistido e a passada seguinte retoma.
+      local tipo="${ds#sih-}"
+      SIH_TIPO="${tipo^^}" SIH_SPRINT=3 timeout --kill-after=5m "$teto" \
+        Rscript scripts/pipeline/sih-pipeline-r.R
+      ;;
+    sipni-microdados)
+      CONTROLE_CSV_MICRODADOS="$REPO/data/controle_versao_microdata.csv" \
+        timeout --kill-after=5m "$teto" \
+        python3 scripts/pipeline/sipni-microdata-pipeline-python.py
+      ;;
+    sipni-covid)
+      # Sem o controle no repo, o pipeline reprocessaria os ~272 GB do zero
+      if [ ! -f "$REPO/data/controle_versao_covid.csv" ]; then
+        log "AVISO: data/controle_versao_covid.csv ausente do repo;"
+        log "       pulando sipni-covid para evitar reprocessamento total."
+        MOTIVO_PULO="sem-controle"
+        return "$RC_NAO_REPETIR"
+      fi
+      CONTROLE_CSV_COVID="$REPO/data/controle_versao_covid.csv" \
+        timeout --kill-after=5m "$teto" \
+        python3 scripts/pipeline/sipni-covid-pipeline.py
+      ;;
+    *)
+      log "AVISO: dataset desconhecido '$ds'; ignorando"
+      MOTIVO_PULO="desconhecido"
+      return "$RC_NAO_REPETIR"
+      ;;
+  esac
+}
+
+# Os testes (run-maintenance-test.sh) carregam só as funções acima
+if [ -n "${SO_FUNCOES:-}" ]; then return 0; fi
 
 cd "$REPO" || { echo "FATAL: repo não encontrado em $REPO"; exit 1; }
 
@@ -87,74 +166,41 @@ if [ -z "$DATASETS" ]; then
   log "Nada a fazer — todos os datasets automatizados em sincronia."
 else
   # --- 3. Rodar pipelines -----------------------------------------------------
-  for ds in $DATASETS; do
-    # Guarda: um bootstrap desse módulo em VPS dedicada (launch-bootstrap-vps.sh,
-    # label modulo=<ds>) escreve no mesmo prefixo — nunca rodar em paralelo
-    if [ -n "${HCLOUD_TOKEN:-}" ] && command -v hcloud >/dev/null 2>&1; then
-      N_BOOT=$(hcloud server list --selector "healthbr=bootstrap,modulo=$ds" -o json 2>/dev/null \
-                 | jq length 2>/dev/null || echo 0)
-      if [ "${N_BOOT:-0}" != "0" ]; then
-        log "--- $ds: bootstrap em andamento em VPS dedicada — pulando nesta rodada ---"
-        FALHAS+=("$ds(bootstrap-em-andamento)")
+  # Duas passadas: o que falhar na primeira roda de novo na mesma VPS, do ponto
+  # em que parou (os controles já têm o que foi persistido). Sem isso, um
+  # soluço do FTP na terça só era corrigido na segunda seguinte.
+  FILA="$DATASETS"
+  for passada in 1 2; do
+    REFAZER=()
+    for ds in $FILA; do
+      RESTANTE=$(( LIMITE_TOTAL_S - ($(date -u +%s) - T_INICIO) ))
+      if [ "$RESTANTE" -lt 1800 ]; then
+        log "--- $ds: sem tempo nesta rodada (o reaper derruba a VPS em 48h) ---"
+        FALHAS+=("$ds(sem-tempo)")
         continue
       fi
-    fi
-    log "--- Pipeline: $ds ---"
-    # timeout: um pipeline travado (FTP preso, worker morto) vira falha
-    # registrada em vez de rodada eterna; com os checkpoints, o custo de
-    # um kill é só o lote em andamento
-    case "$ds" in
-      sinasc)
-        timeout --kill-after=5m 4h Rscript scripts/pipeline/sinasc-pipeline-r.R
-        ;;
-      sih-rd|sih-sp)
-        # sih-rd → SIH_TIPO=RD (sih/rd/), sih-sp → SIH_TIPO=SP (sih/sp/)
-        SIH_TIPO="${ds#sih-}"; SIH_TIPO="${SIH_TIPO^^}"
-        SIH_TIPO="$SIH_TIPO" SIH_SPRINT=3 timeout --kill-after=5m 14h \
-          Rscript scripts/pipeline/sih-pipeline-r.R
-        rc=$?
-        # 75 (EX_TEMPFAIL): o pipeline detectou o FTP do DATASUS fora do ar
-        # e encerrou limpo — tudo até ali está persistido. Não é erro do
-        # pipeline; a rodada seguinte retoma do ponto exato.
-        if [ "$rc" -eq 75 ]; then
-          log "--- $ds: FTP DATASUS indisponível — encerrou limpo (progresso persistido; retoma na próxima rodada) ---"
-          FALHAS+=("$ds(ftp-indisponivel)")
-          publicar_progresso
-          continue
-        fi
-        (exit "$rc")
-        ;;
-      sipni-microdados)
-        CONTROLE_CSV_MICRODADOS="$REPO/data/controle_versao_microdata.csv" \
-          timeout --kill-after=5m 14h \
-          python3 scripts/pipeline/sipni-microdata-pipeline-python.py
-        ;;
-      sipni-covid)
-        # Sem o controle no repo, o pipeline reprocessaria os ~272 GB do zero
-        if [ ! -f "$REPO/data/controle_versao_covid.csv" ]; then
-          log "AVISO: data/controle_versao_covid.csv ausente do repo;"
-          log "       pulando sipni-covid para evitar reprocessamento total."
-          FALHAS+=("$ds(sem-controle)")
-          continue
-        fi
-        CONTROLE_CSV_COVID="$REPO/data/controle_versao_covid.csv" \
-          timeout --kill-after=5m 14h \
-          python3 scripts/pipeline/sipni-covid-pipeline.py
-        ;;
-      *)
-        log "AVISO: dataset desconhecido '$ds'; ignorando"
-        continue
-        ;;
-    esac
-
-    if [ $? -eq 0 ]; then
-      RODADOS+=("$ds")
-      log "--- $ds: OK ---"
-    else
-      FALHAS+=("$ds")
-      log "--- $ds: FALHOU (seguindo para o próximo) ---"
-    fi
-    publicar_progresso
+      log "--- Pipeline: $ds ---"
+      rodar_pipeline "$ds" "$RESTANTE"
+      rc=$?
+      MOTIVO=$(motivo_da_falha "$rc")
+      if [ "$rc" -eq 0 ]; then
+        RODADOS+=("$ds")
+        log "--- $ds: OK ---"
+      elif [ "$rc" -eq "$RC_NAO_REPETIR" ]; then
+        FALHAS+=("$ds($MOTIVO_PULO)")
+      elif [ "$passada" -eq 1 ]; then
+        REFAZER+=("$ds")
+        log "--- $ds: FALHOU ($MOTIVO) — será refeito na segunda passada ---"
+      else
+        FALHAS+=("$ds($MOTIVO)")
+        log "--- $ds: FALHOU ($MOTIVO) ---"
+      fi
+      publicar_progresso
+    done
+    [ "${#REFAZER[@]}" -eq 0 ] && break
+    FILA="${REFAZER[*]}"
+    log "Segunda passada em ${ESPERA_PASSADA_S}s: $FILA"
+    sleep "$ESPERA_PASSADA_S"
   done
 
   # --- 4. Commitar controles de versão ---------------------------------------

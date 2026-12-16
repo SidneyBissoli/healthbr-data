@@ -33,7 +33,7 @@ name: Build SIH population denominators
 #      sidecar (linhas, anos, UFs, Brasil no último ano) antes de assinar.
 #   4. o consumidor de referência (sih-br-mcp, checkout público) sobe pelo
 #      stdio com a fixture de cubos dele + a população NOVA e responde à
-#      superfície do baseline (smoke) — a população nova não quebra o servidor.
+#      superfície da trava dele (smoke) — a população nova não quebra o servidor.
 #
 # Mesmo concurrency group do rebuild-sih-cubes.yml: os dois reescrevem o
 # manifest.json (cada um herda do anterior o bloco que não constrói).
@@ -140,14 +140,14 @@ jobs:
           EOF
 
       # Gate 4: o consumidor de referência sobe sobre a fixture de cubos dele +
-      # a população NOVA (SIH_DATA_DIR) e responde à superfície do baseline.
+      # a população NOVA (SIH_DATA_DIR) e responde à superfície da trava dele (surface.lock.json).
       - name: Smoke do consumidor com a população nova (gate)
         working-directory: consumer
         run: |
           mkdir -p ../smoke-data
           cp tests/fixtures/sih/* ../smoke-data/
           cp "$POP_OUT"/pop_*.parquet ../smoke-data/
-          node scripts/smoke-stdio.mjs --fixtures ../smoke-data --baseline baselines/surface-stdio.json
+          node scripts/smoke-stdio.mjs --fixtures ../smoke-data --lock surface.lock.json
 
       # Gate 3 (dentro do publish): cubes-manifest.mjs --verify com DuckDB; depois
       # os quatro arquivos → manifesto por último → Content-Length pelo domínio.

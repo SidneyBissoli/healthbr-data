@@ -247,5 +247,26 @@ class Atraso(unittest.TestCase):
         self.assertEqual((faltando(619), faltando(5000)), (0, 1))
 
 
+class Sinasc(unittest.TestCase):
+    """O último ano vem da listagem; o teto fixo em 2022 escondeu três anos."""
+
+    def conferir(self, arquivos):
+        original = sync_check.load_manifest
+        feito = {"2022-AC": {"source_size_bytes": 900, "total_records": 1, "total_size_bytes": 1}}
+        sync_check.load_manifest = lambda *_: {"partitions": feito}
+        self.addCleanup(setattr, sync_check, "load_manifest", original)
+        return sync_check.check_sinasc(None, {"success": True, "files": arquivos})
+
+    def test_ano_novo_na_fonte_aparece_como_faltante(self):
+        r = self.conferir({"DNAC2022.DBC": 900, "DNAC2025.DBC": 900, "DNBR2025.DBC": 9000})
+        por = {d["partition"]: d["status"] for d in r["details"]}
+        self.assertEqual((por["2022-AC"], por["2025-AC"]), ("in_sync", "missing"))
+        self.assertEqual((r["status"], r["last_source_year"]), ("outdated", 2025))
+
+    def test_listagem_sem_a_era_moderna_nao_e_medicao(self):
+        r = self.conferir({"DNRAC1994.DBC": 900})
+        self.assertEqual(r["status"], "check_failed")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

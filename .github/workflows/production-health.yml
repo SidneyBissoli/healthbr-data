@@ -32,6 +32,7 @@ jobs:
           use-public-rspm: true
       - run: Rscript -e 'install.packages(c("glue", "curl"))'
       - run: Rscript scripts/pipeline/sih-ftp-breaker-test.R
+      - run: Rscript scripts/pipeline/sinasc-ftp-test.R
 
   # A chamada do gate dos cubos, sobre a amostra do próprio consumidor.
   consumer-contract:

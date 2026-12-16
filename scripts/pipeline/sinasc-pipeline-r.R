@@ -3,7 +3,8 @@
 # ==============================================================================
 #
 # Pipeline de produção para os microdados do SINASC
-# (Sistema de Informações sobre Nascidos Vivos), 1994–2022.
+# (Sistema de Informações sobre Nascidos Vivos), de 1994 ao último ano
+# definitivo publicado.
 #
 # Para cada combinação ano × UF:
 #   1. Baixa o .dbc do FTP do DATASUS
@@ -26,7 +27,7 @@
 #   Schema 9  (2012):      56 cols
 #   Schema 10 (2013):      59 cols
 #   Schema 11 (2014–2017): 61 cols
-#   Schema 12 (2018–2022): 61 cols (difere do 11 apenas por case: contador → CONTADOR)
+#   Schema 12 (2018–2025): 61 cols (difere do 11 apenas por case: contador → CONTADOR)
 #
 # Estratégia de schema:
 #   - Schema unificado: rename() nos 20 campos mapeados da era 1994–1995
@@ -37,7 +38,10 @@
 #   - CONTADOR/contador padronizado para CONTADOR (uppercase)
 #
 # Fontes:
-#   Era moderna (1996–2022): ftp://.../SINASC/NOV/DNRES/DN{UF}{AAAA}.dbc
+#   Era moderna (1996 em diante): ftp://.../SINASC/1996_/Dados/DNRES/DN{UF}{AAAA}.dbc
+#     Até 16/12/2026 o pipeline lia SINASC/NOV/DNRES/, que o DATASUS congelou:
+#     ela para em 2022 e tem versões antigas de 2013 e 2016.
+#   Preliminares (SINASC/PRELIM/DNRES/) NÃO são lidos.
 #   Era antiga  (1994–1995): ftp://.../SINASC/ANT/DNRES/DNR{UF}{AAAA}.dbc
 #   (OpenDATASUS S3 bloqueado — HTTP 403; FTP é a única via viável)
 #
@@ -69,7 +73,8 @@ pacman::p_load(
 #' 1.1.0: metadados de proveniência embutidos nos Parquets.
 #' 1.2.0: git_commit no metadado, no manifesto e no controle; MD5 da fonte e
 #'        identidade do pipeline no manifesto (reprodutibilidade).
-PIPELINE_VERSION <- "1.2.0"
+#' 1.3.0: era moderna lida de 1996_/Dados/DNRES/ (pasta viva do DATASUS).
+PIPELINE_VERSION <- "1.3.0"
 
 #' Commit git do código que gerou os dados (reprodutibilidade). Resolvido do
 #' repo em que o script roda; a manutenção/bootstrap sempre clonam o repo,
@@ -88,19 +93,28 @@ DIR_TEMP     <- file.path(tempdir(), "sinasc_pipeline")
 CONTROLE_CSV <- "data/controle_versao_sinasc.csv"
 
 # FTP
-FTP_NOV <- "ftp://ftp.datasus.gov.br/dissemin/publicos/SINASC/NOV/DNRES/"
-FTP_ANT <- "ftp://ftp.datasus.gov.br/dissemin/publicos/SINASC/ANT/DNRES/"
+FTP_MODERNA <- "ftp://ftp.datasus.gov.br/dissemin/publicos/SINASC/1996_/Dados/DNRES/"
+FTP_ANTIGA  <- "ftp://ftp.datasus.gov.br/dissemin/publicos/SINASC/ANT/DNRES/"
 
 # R2
 RCLONE_REMOTE <- "r2"
 R2_BUCKET     <- "healthbr-data"
 R2_PREFIX     <- "sinasc"
 
-# Período — ANO_FIM sobrescrevível por env var quando o DATASUS publicar
-# novos anos (a automação de manutenção usa SINASC_ANO_FIM; lembrar de
-# atualizar também SINASC_YEAR_END em scripts/sync/sync_check.py)
+# Período: sem teto fixo. O último ano é o último que a listagem do FTP traz
+# (um "2022" escrito aqui e no sync_check.py escondeu 2023, 2024 e 2025).
 ANO_INICIO <- 1994
-ANO_FIM    <- as.integer(Sys.getenv("SINASC_ANO_FIM", "2022"))
+
+# Saídas lidas por run-maintenance.sh (as mesmas do pipeline do SIH)
+EXIT_FTP_INDISPONIVEL <- 75L  # a fonte não respondeu; a próxima passada retoma
+EXIT_INCOMPLETO       <- 76L  # há arquivo publicado que não entrou
+
+# O FTP, visto da Europa, aceita a conexão na hora ou a ignora em blocos de
+# minutos: espera curta, muitas tentativas e conexão reusada entre arquivos.
+FTP_CONNECT_TIMEOUT_S <- 20L
+LISTAGEM_TENTATIVAS   <- 15L
+LISTAGEM_ESPERA_S     <- 30L
+FTP_FALHAS_LIMIAR     <- 4L   # arquivos seguidos sem resposta até desistir
 
 # UFs (27 estados)
 UFS <- c(
@@ -153,11 +167,11 @@ info_arquivo <- function(uf, ano) {
   if (ano <= 1995) {
     # Era antiga: ANT/DNRES/, prefixo DNR
     nome <- paste0("DNR", uf, ano, ".dbc")
-    url  <- paste0(FTP_ANT, nome)
+    url  <- paste0(FTP_ANTIGA, nome)
   } else {
-    # Era moderna: NOV/DNRES/, prefixo DN
+    # Era moderna: 1996_/Dados/DNRES/, prefixo DN
     nome <- paste0("DN", uf, ano, ".dbc")
-    url  <- paste0(FTP_NOV, nome)
+    url  <- paste0(FTP_MODERNA, nome)
   }
   list(nome = nome, url = url)
 }
@@ -230,18 +244,68 @@ salvar_controle <- function(df) {
 # FUNÇÕES: DOWNLOAD
 # ==============================================================================
 
+novo_handle_ftp <- function() {
+  curl::new_handle(
+    connecttimeout  = FTP_CONNECT_TIMEOUT_S,
+    timeout         = 600,
+    low_speed_limit = 1000,
+    low_speed_time  = 120
+  )
+}
+
+#' Interpretar o LIST do FTP (formato Windows/IIS ou Unix): nomes em maiúsculas
+parse_lista_ftp <- function(texto) {
+  linhas <- trimws(unlist(strsplit(texto, "\r?\n")))
+  partes <- strsplit(linhas[nzchar(linhas)], "\\s+")
+  nomes  <- vapply(partes, function(p) toupper(p[length(p)]), character(1))
+  nomes[grepl("\\.DBC$", nomes)]
+}
+
+#' Grade ano × UF do que a fonte publica, lida uma vez antes de baixar.
+#' Só entram as 27 UFs: DNBR (Brasil) e DNEX (mães residentes no exterior)
+#' estão na mesma pasta e ficam de fora. NULL se a fonte não respondeu.
+listar_fonte <- function(ler = NULL, esperar = Sys.sleep) {
+  if (is.null(ler)) {
+    h   <- novo_handle_ftp()
+    ler <- function(url) rawToChar(curl::curl_fetch_memory(url, handle = h)$content)
+  }
+  uf_re  <- paste(UFS, collapse = "|")
+  partes <- list()
+  for (url in c(FTP_ANTIGA, FTP_MODERNA)) {
+    antiga <- url == FTP_ANTIGA
+    padrao <- paste0(if (antiga) "^DNR(" else "^DN(", uf_re, ")([0-9]{4})\\.DBC$")
+    d <- NULL
+    for (i in seq_len(LISTAGEM_TENTATIVAS)) {
+      nomes <- tryCatch(parse_lista_ftp(ler(url)), error = function(e) {
+        cat(glue("  Listagem {i}/{LISTAGEM_TENTATIVAS} falhou: {conditionMessage(e)}"), "\n")
+        character(0)
+      })
+      nomes <- grep(padrao, nomes, value = TRUE)
+      d <- data.frame(uf  = sub(padrao, "\\1", nomes),
+                      ano = as.integer(sub(padrao, "\\2", nomes)),
+                      stringsAsFactors = FALSE)
+      # ANT/ guarda também uma versão velha de 2014 (DNAC2014): só até 1995
+      d <- d[d$ano >= ANO_INICIO & (d$ano <= 1995) == antiga, , drop = FALSE]
+      # Listagem vazia é leitura falha, nunca "o DATASUS não publica nada"
+      if (nrow(d) > 0) break
+      if (i < LISTAGEM_TENTATIVAS) esperar(LISTAGEM_ESPERA_S)
+    }
+    if (nrow(d) == 0) return(NULL)
+    partes[[url]] <- d
+  }
+  d <- do.call(rbind, unname(partes))
+  d <- d[order(d$ano, d$uf), , drop = FALSE]
+  d$arquivo <- mapply(function(u, a) info_arquivo(u, a)$nome, d$uf, d$ano)
+  rownames(d) <- NULL
+  d
+}
+
 #' Download .dbc do FTP com retry e detecção de stall
-baixar_dbc <- function(url, destino, tentativas = 5) {
+baixar_dbc <- function(url, destino, tentativas = 5, handle = novo_handle_ftp()) {
   for (i in seq_len(tentativas)) {
     resultado <- tryCatch({
       curl::curl_download(
-        url, destino, quiet = TRUE,
-        handle = curl::new_handle(
-          connecttimeout = 60,
-          timeout        = 600,
-          low_speed_limit = 1000,
-          low_speed_time  = 120
-        )
+        url, destino, quiet = TRUE, handle = handle
       )
       TRUE
     }, error = function(e) {
@@ -358,13 +422,18 @@ update_manifest_r2 <- function(ano, dir_staging, controle) {
   manifest_r2  <- glue("{RCLONE_REMOTE}:{R2_BUCKET}/{manifest_key}")
   tmp_manifest <- file.path(DIR_TEMP, "manifest.json")
 
-  # Carregar manifesto existente do R2
-  manifest <- tryCatch({
-    raw <- system2("rclone", c("cat", shQuote(manifest_r2)),
-                   stdout = TRUE, stderr = TRUE)
+  # Só um manifesto comprovadamente ausente começa do zero. Leitura que falha
+  # para aqui: recomeçar apagaria o registro de todas as outras partições.
+  existe <- suppressWarnings(system2("rclone", c("lsf", shQuote(manifest_r2)),
+                                     stdout = TRUE, stderr = FALSE))
+  if ((attr(existe, "status") %||% 0L) != 0L) stop("nao foi possivel consultar o manifest.json no R2")
+  manifest <- if (length(existe) > 0 && nzchar(existe[1])) {
+    raw <- suppressWarnings(system2("rclone", c("cat", shQuote(manifest_r2)),
+                                    stdout = TRUE, stderr = FALSE))
+    if ((attr(raw, "status") %||% 0L) != 0L) stop("nao foi possivel ler o manifest.json do R2")
     jsonlite::fromJSON(paste(raw, collapse = "\n"), simplifyVector = FALSE)
-  }, error = function(e) {
-    cat(glue("  manifest: nao encontrado, iniciando novo: {e$message}"), "\n")
+  } else {
+    cat("  manifest: nao encontrado, iniciando novo\n")
     list(
       manifest_version = "1.0.0",
       dataset          = R2_PREFIX,
@@ -372,7 +441,7 @@ update_manifest_r2 <- function(ano, dir_staging, controle) {
       pipeline_version = "1.0.0",
       partitions       = list()
     )
-  })
+  }
 
   ufs_this_year <- controle |> filter(ano == !!ano)
 
@@ -423,9 +492,10 @@ update_manifest_r2 <- function(ano, dir_staging, controle) {
   manifest$git_commit       <- GIT_COMMIT
 
   jsonlite::write_json(manifest, tmp_manifest, auto_unbox = TRUE, pretty = TRUE)
-  system2("rclone", c("copyto", shQuote(tmp_manifest), shQuote(manifest_r2),
-                      "--transfers", "16", "--checkers", "32",
-                      "--s3-no-check-bucket"))
+  st <- system2("rclone", c("copyto", shQuote(tmp_manifest), shQuote(manifest_r2),
+                            "--transfers", "16", "--checkers", "32",
+                            "--s3-no-check-bucket"))
+  if (st != 0L) stop("nao foi possivel gravar o manifest.json no R2")
   cat(glue("  manifest: atualizado ({nrow(ufs_this_year)} particoes no ano {ano})"), "\n")
 }
 
@@ -451,7 +521,7 @@ upload_para_r2 <- function(dir_staging) {
 # FUNÇÃO PRINCIPAL: PROCESSAR UM ARQUIVO
 # ==============================================================================
 
-processar_arquivo <- function(uf, ano, controle) {
+processar_arquivo <- function(uf, ano, controle, handle = novo_handle_ftp()) {
   arq  <- info_arquivo(uf, ano)
   nome <- arq$nome
   url  <- arq$url
@@ -465,7 +535,7 @@ processar_arquivo <- function(uf, ano, controle) {
   destino_dbc <- file.path(DIR_TEMP, nome)
 
   # Download
-  ok <- baixar_dbc(url, destino_dbc)
+  ok <- baixar_dbc(url, destino_dbc, handle = handle)
   if (!ok) {
     return(list(status = "indisponivel", n = 0))
   }
@@ -529,7 +599,7 @@ processar_arquivo <- function(uf, ano, controle) {
 cat("\n")
 cat(strrep("=", 70), "\n")
 cat("  Pipeline: DBC (FTP DATASUS) -> Parquet -> Cloudflare R2\n")
-cat("  Modulo: SINASC — Nascidos Vivos (1994-2022)\n")
+cat("  Modulo: SINASC — Nascidos Vivos\n")
 cat(strrep("=", 70), "\n\n")
 
 cat("Verificando pre-requisitos...\n")
@@ -538,22 +608,18 @@ cat("\n")
 
 cat(glue("Temp:     {DIR_TEMP}"), "\n")
 cat(glue("Destino:  {RCLONE_REMOTE}:{R2_BUCKET}/{R2_PREFIX}/"), "\n")
-cat(glue("Periodo:  {ANO_INICIO}–{ANO_FIM}"), "\n")
 cat(glue("UFs:      {length(UFS)} estados"), "\n\n")
 
 t_inicio <- Sys.time()
 
-# --- Grade de arquivos -------------------------------------------------------
+# --- Grade de arquivos: o que o FTP publica -----------------------------------
 
-grade <- expand.grid(
-  uf  = UFS,
-  ano = ANO_INICIO:ANO_FIM,
-  stringsAsFactors = FALSE
-) |>
-  arrange(ano, uf) |>
-  mutate(arquivo = mapply(function(u, a) info_arquivo(u, a)$nome, uf, ano))
-
-cat(glue("Combinacoes ano x UF: {nrow(grade)}"), "\n")
+grade <- listar_fonte()
+if (is.null(grade)) {
+  cat("FTP do DATASUS nao respondeu a listagem; a proxima rodada retoma.\n")
+  quit(save = "no", status = EXIT_FTP_INDISPONIVEL)
+}
+cat(glue("Publicados na fonte: {nrow(grade)} arquivos, {min(grade$ano)}–{max(grade$ano)}"), "\n")
 
 controle <- carregar_controle()
 cat(glue("Ja processados (controle): {nrow(controle)}"), "\n\n")
@@ -567,11 +633,15 @@ n_novos            <- 0
 n_indisponiveis    <- 0
 n_inalterados      <- 0
 n_erros            <- 0
+handle_ftp         <- novo_handle_ftp()
+falhas_seguidas    <- 0
+ftp_fora           <- FALSE
 
-for (ano in ANO_INICIO:ANO_FIM) {
+for (ano in unique(grade$ano)) {
+  if (ftp_fora) break
 
   cat(strrep("-", 70), "\n")
-  era <- if (ano <= 1995) "era 1994-1995 (ANT/DNRES/, prefixo DNR)" else "era moderna (NOV/DNRES/)"
+  era <- if (ano <= 1995) "era 1994-1995 (ANT/DNRES/, prefixo DNR)" else "era moderna (1996_/Dados/DNRES/)"
   cat(glue("ANO {ano} — {era}"), "\n")
   cat(strrep("-", 70), "\n")
 
@@ -581,9 +651,9 @@ for (ano in ANO_INICIO:ANO_FIM) {
   ufs_novas_no_ano  <- 0
   registros_no_ano  <- 0
 
-  for (uf in UFS) {
+  for (uf in grade$uf[grade$ano == ano]) {
 
-    resultado <- processar_arquivo(uf, ano, controle)
+    resultado <- processar_arquivo(uf, ano, controle, handle_ftp)
 
     if (resultado$status == "inalterado") {
       n_inalterados <- n_inalterados + 1
@@ -593,8 +663,12 @@ for (ano in ANO_INICIO:ANO_FIM) {
     if (resultado$status == "indisponivel") {
       cat(glue("  {info_arquivo(uf, ano)$nome}: indisponivel"), "\n")
       n_indisponiveis <- n_indisponiveis + 1
+      falhas_seguidas <- falhas_seguidas + 1
+      # FTP mudo: persistir o que o ano já tem e sair, em vez de insistir
+      if (falhas_seguidas >= FTP_FALHAS_LIMIAR) { ftp_fora <- TRUE; break }
       next
     }
+    falhas_seguidas <- 0
 
     if (resultado$status == "vazio") {
       cat(glue("  {info_arquivo(uf, ano)$nome}: vazio"), "\n")
@@ -636,21 +710,24 @@ for (ano in ANO_INICIO:ANO_FIM) {
     cat(glue("\n  Subindo ano {ano}: {ufs_novas_no_ano} UFs, ",
              "{format(registros_no_ano, big.mark = '.')} registros..."), "\n")
 
-    tryCatch({
+    persistido <- tryCatch({
       upload_para_r2(dir_staging)
       cat(glue("  Upload {ano} concluido."), "\n")
-
-      tryCatch({
-        update_manifest_r2(ano, dir_staging, controle)
-      }, error = function(e) {
-        cat(glue("  manifest: WARNING - falhou: {e$message}"), "\n")
-      })
+      update_manifest_r2(ano, dir_staging, controle)
+      TRUE
     }, error = function(e) {
-      cat(glue("  ERRO upload {ano}: {e$message}"), "\n")
-      n_erros <<- n_erros + 1
+      cat(glue("  ERRO ao persistir {ano}: {e$message}"), "\n")
+      FALSE
     })
 
-    salvar_controle(controle)
+    # Só entra no controle o que chegou ao R2 com manifesto: linha gravada
+    # antes disso faria a próxima rodada pular o ano para sempre.
+    if (persistido) {
+      salvar_controle(controle)
+    } else {
+      n_erros  <- n_erros + 1
+      controle <- carregar_controle()
+    }
   } else {
     cat("  Nenhum arquivo novo neste ano.\n")
   }
@@ -710,17 +787,10 @@ faltantes <- grade |>
   filter(!(arquivo %in% arquivos_processados))
 
 if (nrow(faltantes) == 0) {
-  cat("Todos os arquivos da grade estao no controle.\n")
+  cat("Todos os arquivos publicados na fonte estao no controle.\n")
+  cat("\nPipeline concluido.\n")
 } else {
-  cat(glue("ATENCAO: {nrow(faltantes)} arquivo(s) NAO estao no controle:\n"), "\n")
-  for (i in seq_len(min(nrow(faltantes), 50))) {
-    cat(glue("  - {faltantes$arquivo[i]} (UF={faltantes$uf[i]}, ano={faltantes$ano[i]})"), "\n")
-  }
-  if (nrow(faltantes) > 50) {
-    cat(glue("  ... e mais {nrow(faltantes) - 50} arquivos."), "\n")
-  }
-  cat("\nArquivos ausentes podem nao existir no FTP ou ter falhado por timeout.\n")
-  cat("Verifique o FTP manualmente se necessario.\n")
+  cat(glue("INCOMPLETO: {nrow(faltantes)} arquivo(s) publicados na fonte nao entraram:"), "\n")
+  cat(paste0("  - ", head(faltantes$arquivo, 50)), sep = "\n")
+  quit(save = "no", status = if (ftp_fora) EXIT_FTP_INDISPONIVEL else EXIT_INCOMPLETO)
 }
-
-cat("\nPipeline concluido.\n")

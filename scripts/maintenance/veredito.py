@@ -72,6 +72,15 @@ def julgar_rodada(rodada, agora):
     return problemas, avisos
 
 
+def ano_minimo_sinasc(agora):
+    """Último ano definitivo que o DATASUS já deveria ter publicado.
+
+    De 2019 a 2025 o ano N saiu entre dezembro de N+1 e abril de N+2; a partir
+    de julho de N+2, não achar o ano N é sinal de que estamos na pasta errada.
+    """
+    return agora.year - (2 if agora.month >= 7 else 3)
+
+
 def julgar_dados(status, agora):
     """(problemas, avisos) de cada dataset automatizado frente à fonte."""
     problemas, avisos = [], []
@@ -96,6 +105,14 @@ def julgar_dados(status, agora):
             problemas.append(f"{nome} não é medido desde {medido}")
         if nome in SEM_MEDIDA_DE_ATRASO:
             continue
+        # A pasta que líamos parou em 2022 e o sync-check seguiu dizendo "em
+        # dia" até 16/12/2026: estar igual à fonte não basta se a fonte parou.
+        ano = ds.get("last_source_year")
+        if nome == "sinasc" and ano is not None and ano < ano_minimo_sinasc(agora):
+            problemas.append(
+                f"o último ano do sinasc na fonte é {ano}; já deveria haver "
+                f"{ano_minimo_sinasc(agora)} (o DATASUS pode ter mudado de pasta)"
+            )
         velhas = {
             p: d
             for p, d in (ds.get("behind_since") or {}).items()

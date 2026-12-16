@@ -32,6 +32,7 @@ import base64
 import ftplib
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -79,10 +80,13 @@ DATASUS_FTP_HOST = "ftp.datasus.gov.br"
 DATASUS_FTP_PATH = "/dissemin/publicos/PNI/DADOS/"
 
 # DATASUS FTP (SINASC — live births)
-SINASC_FTP_NOV = "/dissemin/publicos/SINASC/NOV/DNRES/"
+# 1996_/ is the live directory. NOV/DNRES/, read until 2026-12-16, is frozen:
+# it stops at 2022 and holds superseded versions of 2013 and 2016.
+SINASC_FTP_MODERN = "/dissemin/publicos/SINASC/1996_/Dados/DNRES/"
 SINASC_FTP_ANT = "/dissemin/publicos/SINASC/ANT/DNRES/"
+# No year ceiling: check_sinasc() goes up to the last year in the listing. The
+# hardcoded 2022 hid 2023, 2024 and 2025 from this check.
 SINASC_YEAR_START = 1994
-SINASC_YEAR_END = 2022  # most recent year on FTP as of 2026-03-08
 
 # DATASUS FTP (SIH — hospital admissions)
 SIH_FTP_MODERN = "/dissemin/publicos/SIHSUS/200801_/Dados/"
@@ -321,7 +325,7 @@ def ftp_list_pni():
 
 def ftp_list_sinasc():
     """
-    Connect to DATASUS FTP and LIST both SINASC directories (NOV + ANT).
+    Connect to DATASUS FTP and LIST both SINASC directories (1996_ + ANT).
     Returns {"success": bool, "files": {FILENAME: size_bytes}, "error": str|None}.
     Filenames are uppercased for consistent comparison.
     """
@@ -332,7 +336,7 @@ def ftp_list_sinasc():
             ftp.login()  # anonymous
 
             files = {}
-            for ftp_path in (SINASC_FTP_NOV, SINASC_FTP_ANT):
+            for ftp_path in (SINASC_FTP_MODERN, SINASC_FTP_ANT):
                 lines = []
                 ftp.retrlines(f"LIST {ftp_path}", lines.append)
 
@@ -1033,7 +1037,7 @@ def check_sinasc(r2_client, ftp_listing):
     Check SINASC (live births) against FTP listing.
 
     FTP file patterns:
-      Modern (1996–2022): DN{UF}{YYYY}.DBC  in NOV/DNRES/
+      Modern (1996 on):   DN{UF}{YYYY}.DBC  in 1996_/Dados/DNRES/
       Old    (1994–1995): DNR{UF}{YYYY}.DBC in ANT/DNRES/
 
     Manifest partition keys: "{year}-{uf}" (e.g., "2022-SP")
@@ -1058,7 +1062,19 @@ def check_sinasc(r2_client, ftp_listing):
     details = []
     counters = {}
 
-    for year in range(SINASC_YEAR_START, SINASC_YEAR_END + 1):
+    # Final files only: PRELIM/ is not listed.
+    years = [
+        int(m.group(1))
+        for m in (re.fullmatch(r"DN[A-Z]{2}(\d{4})\.DBC", f) for f in ftp_files)
+        if m and int(m.group(1)) >= 1996
+    ]
+    if not years:
+        return {
+            "status": "check_failed", "summary": {}, "details": [],
+            "error": "FTP listing has no SINASC file from 1996 on",
+        }
+
+    for year in range(SINASC_YEAR_START, max(years) + 1):
         for uf in UFS:
             key = f"{year}-{uf}"
 
@@ -1115,6 +1131,7 @@ def check_sinasc(r2_client, ftp_listing):
     return {
         "status": overall,
         "summary": {"total_checked": n, **counters},
+        "last_source_year": max(years),
         "details": details,
     }
 

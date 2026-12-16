@@ -182,7 +182,9 @@ Shape: 35.928 linhas × 61 colunas
 | **Total** | | | **1994–2022** | **843** |
 
 - Extensão: `.dbc` ou `.DBC` dependendo do ano
-- Ano mais recente no FTP: **2022** (2023 ausente em 07/mar/2026)
+- Ano mais recente em `NOV/DNRES/`: **2022**. Correção de 16/dez/2026: essa
+  pasta está congelada; a viva é `1996_/Dados/DNRES/`, que vai até **2025**
+  (ver `reference-pipelines-pt.md` §13)
 - Grupo DNR (por residência): presente em `ANT/DNRES/` como prefixo `DNR{UF}` — não existe separação de grupo na era moderna
 
 ### 5.2 OpenDATASUS

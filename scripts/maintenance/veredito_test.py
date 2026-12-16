@@ -96,6 +96,15 @@ class Dados(unittest.TestCase):
         self.assertEqual((p, len(a)), ([], 1))
         self.assertEqual(len(veredito.julgar_dados(antigo, AGORA)[0]), 1)
 
+    def test_fonte_do_sinasc_parada_no_tempo_reprova(self):
+        parada = estado(sinasc={"last_source_year": 2022})
+        viva = estado(sinasc={"last_source_year": 2025})
+        self.assertIn("2022", veredito.julgar_dados(parada, AGORA)[0][0])
+        self.assertEqual(veredito.julgar_dados(viva, AGORA)[0], [])
+        # Antes de julho o atraso normal do DATASUS ainda é aceito
+        marco = datetime(2027, 3, 1, tzinfo=UTC)
+        self.assertEqual(veredito.ano_minimo_sinasc(marco), 2024)
+
     def test_sync_check_parado_reprova(self):
         s = estado()
         s["generated_at"] = "2026-12-05T06:00:00Z"

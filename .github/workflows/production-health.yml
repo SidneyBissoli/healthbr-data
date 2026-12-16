@@ -30,7 +30,7 @@ jobs:
         with:
           r-version: release
           use-public-rspm: true
-      - run: Rscript -e 'install.packages(c("glue", "curl"))'
+      - run: Rscript -e 'install.packages(c("glue", "curl", "dplyr"))'
       - run: Rscript scripts/pipeline/sih-ftp-breaker-test.R
       - run: Rscript scripts/pipeline/sinasc-ftp-test.R
 

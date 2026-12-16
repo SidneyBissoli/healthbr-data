@@ -207,6 +207,11 @@ o `sih-br-mcp` faz em `src/cache.ts`). Quem lê por URL sem verificar (`arrow::r
 
 ### 5.2 SINASC (`sinasc/`)
 - 1994–95 renomeado para a nomenclatura moderna (documentado no card).
+- 1994–95 **sem `NUMERODN`** desde 16/dez/2026: o DATASUS republicou os dois
+  anos sem o número da declaração, e o canal acompanha a fonte. Os demais
+  valores são idênticos (5.396.300 linhas conferidas, 27 UFs).
+- Só anos definitivos. O último ano é o último da fonte: ler o manifesto, não
+  fixar um ano no código.
 - `contador`→`CONTADOR` unificado pelo pipeline **hoje**; decisão de 18/ago/2026:
   reverter para publicar como na fonte (igual SIM/SIH) — quando isso acontecer,
   os anos 1996–2017 passam a ter `contador` minúsculo. Consumidores devem

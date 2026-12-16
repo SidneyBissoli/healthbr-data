@@ -42,7 +42,9 @@
 #     Até 16/12/2026 o pipeline lia SINASC/NOV/DNRES/, que o DATASUS congelou:
 #     ela para em 2022 e tem versões antigas de 2013 e 2016.
 #   Preliminares (SINASC/PRELIM/DNRES/) NÃO são lidos.
-#   Era antiga  (1994–1995): ftp://.../SINASC/ANT/DNRES/DNR{UF}{AAAA}.dbc
+#   Era antiga  (1994–1995): ftp://.../SINASC/1994_1995/Dados/DNRES/DNR{UF}{AAAA}.dbc
+#     Versão republicada pelo DATASUS sem CODIGO (número da declaração), que
+#     o pipeline publicava como NUMERODN; a de ANT/DNRES/ ainda o traz.
 #   (OpenDATASUS S3 bloqueado — HTTP 403; FTP é a única via viável)
 #
 # Referências:
@@ -73,7 +75,7 @@ pacman::p_load(
 #' 1.1.0: metadados de proveniência embutidos nos Parquets.
 #' 1.2.0: git_commit no metadado, no manifesto e no controle; MD5 da fonte e
 #'        identidade do pipeline no manifesto (reprodutibilidade).
-#' 1.3.0: era moderna lida de 1996_/Dados/DNRES/ (pasta viva do DATASUS).
+#' 1.3.0: pastas vivas do DATASUS (1994_1995/ e 1996_/); 1994–1995 sem NUMERODN.
 PIPELINE_VERSION <- "1.3.0"
 
 #' Commit git do código que gerou os dados (reprodutibilidade). Resolvido do
@@ -94,7 +96,7 @@ CONTROLE_CSV <- "data/controle_versao_sinasc.csv"
 
 # FTP
 FTP_MODERNA <- "ftp://ftp.datasus.gov.br/dissemin/publicos/SINASC/1996_/Dados/DNRES/"
-FTP_ANTIGA  <- "ftp://ftp.datasus.gov.br/dissemin/publicos/SINASC/ANT/DNRES/"
+FTP_ANTIGA  <- "ftp://ftp.datasus.gov.br/dissemin/publicos/SINASC/1994_1995/Dados/DNRES/"
 
 # R2
 RCLONE_REMOTE <- "r2"
@@ -131,7 +133,6 @@ UFS <- c(
 # Documentação completa: docs/sinasc/exploration-pt.md, seção 9.5
 
 RENAME_1994_1995 <- c(
-  NUMERODN  = "CODIGO",
   LOCNASC   = "LOCAL_OCOR",
   CODMUNNASC = "MUNI_OCOR",
   CODESTAB  = "ESTAB_OCOR",
@@ -154,7 +155,8 @@ RENAME_1994_1995 <- c(
 )
 
 # Campos de controle interno a descartar na era 1994–1995
-DESCARTAR_1994_1995 <- c("ETNIA", "FIL_ABORT", "NUMEXPORT", "CRITICA")
+# (CODIGO, o número da declaração, o próprio DATASUS retirou da fonte)
+DESCARTAR_1994_1995 <- c("ETNIA", "FIL_ABORT", "NUMEXPORT", "CRITICA", "CODIGO")
 
 # ==============================================================================
 # FUNÇÕES: UTILITÁRIOS
@@ -165,7 +167,7 @@ DESCARTAR_1994_1995 <- c("ETNIA", "FIL_ABORT", "NUMEXPORT", "CRITICA")
 #' Construir URL e nome do arquivo .dbc
 info_arquivo <- function(uf, ano) {
   if (ano <= 1995) {
-    # Era antiga: ANT/DNRES/, prefixo DNR
+    # Era antiga: 1994_1995/Dados/DNRES/, prefixo DNR
     nome <- paste0("DNR", uf, ano, ".dbc")
     url  <- paste0(FTP_ANTIGA, nome)
   } else {
@@ -284,7 +286,6 @@ listar_fonte <- function(ler = NULL, esperar = Sys.sleep) {
       d <- data.frame(uf  = sub(padrao, "\\1", nomes),
                       ano = as.integer(sub(padrao, "\\2", nomes)),
                       stringsAsFactors = FALSE)
-      # ANT/ guarda também uma versão velha de 2014 (DNAC2014): só até 1995
       d <- d[d$ano >= ANO_INICIO & (d$ano <= 1995) == antiga, , drop = FALSE]
       # Listagem vazia é leitura falha, nunca "o DATASUS não publica nada"
       if (nrow(d) > 0) break
@@ -385,12 +386,8 @@ ler_dbc_como_character <- function(caminho, ano) {
   # Aplicar transformações por era
   if (ano <= 1995) {
     df <- aplicar_schema_1994_1995(df)
-  } else {
-    # Era moderna: apenas padronizar case de CONTADOR
-    df <- padronizar_contador(df)
   }
-
-  df
+  padronizar_contador(df)
 }
 
 # ==============================================================================
@@ -641,7 +638,7 @@ for (ano in unique(grade$ano)) {
   if (ftp_fora) break
 
   cat(strrep("-", 70), "\n")
-  era <- if (ano <= 1995) "era 1994-1995 (ANT/DNRES/, prefixo DNR)" else "era moderna (1996_/Dados/DNRES/)"
+  era <- if (ano <= 1995) "era 1994-1995 (1994_1995/Dados/DNRES/, prefixo DNR)" else "era moderna (1996_/Dados/DNRES/)"
   cat(glue("ANO {ano} — {era}"), "\n")
   cat(strrep("-", 70), "\n")
 

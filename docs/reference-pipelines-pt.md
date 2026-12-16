@@ -802,7 +802,7 @@ Pesquisadores (pacote R healthbR)
 | Conversão de datas | Não | **Sim** (YYYYMMDD → DDMMYYYY na era 1994–1995) |
 | Volume | ~1,5 GB (doses), ~50 MB (cobertura) | **~5,4 GB** |
 | Registros | 84M (doses), 2,8M (cobertura) | **85M** |
-| Diretórios FTP | 1 (`PNI/DADOS/`) | **2** (`1996_/Dados/DNRES/` + `ANT/DNRES/`) |
+| Diretórios FTP | 1 (`PNI/DADOS/`) | **2** (`1996_/Dados/DNRES/` + `1994_1995/Dados/DNRES/`) |
 | Prefixo de arquivo | DPNI/CPNI (fixo) | **DN** (moderna) / **DNR** (1994–1995) |
 
 Este é o **primeiro pipeline com formato .dbc** e o primeiro fora do
@@ -830,7 +830,7 @@ de controle interno (ETNIA, FIL_ABORT, NUMEXPORT, CRITICA) são
 descartados. Mapeamento documentado em `docs/sinasc/exploration-pt.md`,
 seção 9.5.
 
-**Dois diretórios FTP:** Era antiga em `ANT/DNRES/` (prefixo `DNR`),
+**Dois diretórios FTP:** Era antiga em `1994_1995/Dados/DNRES/` (prefixo `DNR`),
 era moderna em `1996_/Dados/DNRES/` (prefixo `DN`). O pipeline seleciona
 automaticamente via `info_arquivo(uf, ano)`.
 
@@ -842,10 +842,11 @@ revisados: em AC, RR e SE, 2013 ganhou `CONSPRENAT` e teve poucas correções
 em `CODANOMAL`; 2016 teve `CODOCUPMAE` e `DTRECORIGA` corrigidos. Os demais
 anos de 1996 a 2022 têm o mesmo tamanho nas duas pastas.
 
-**1994–1995 seguem em `ANT/DNRES/`:** a pasta nova `1994_1995/Dados/DNRES/`
-traz os mesmos valores (conferido em AC, RR e SE), mas sem `CODIGO`, o número
-da declaração, que o pipeline publica como `NUMERODN`; no lugar há um
-contador. Adotá-la apagaria essa coluna: decisão em aberto.
+**1994–1995 sem `NUMERODN` (decisão do mantenedor, 16/dez/2026):** o DATASUS
+republicou os dois anos em `1994_1995/Dados/DNRES/` sem `CODIGO`, o número da
+declaração de nascido vivo, que o pipeline publicava como `NUMERODN`; no lugar
+há um `contador`. Publicamos o que o Ministério publica hoje, e a coluna saiu
+desses dois anos. `ANT/DNRES/` ainda traz o número: não voltar a ler dela.
 
 **Preliminares:** `PRELIM/DNRES/` (hoje só 2026) não é lido.
 

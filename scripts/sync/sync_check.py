@@ -83,7 +83,7 @@ DATASUS_FTP_PATH = "/dissemin/publicos/PNI/DADOS/"
 # 1996_/ is the live directory. NOV/DNRES/, read until 2026-12-16, is frozen:
 # it stops at 2022 and holds superseded versions of 2013 and 2016.
 SINASC_FTP_MODERN = "/dissemin/publicos/SINASC/1996_/Dados/DNRES/"
-SINASC_FTP_ANT = "/dissemin/publicos/SINASC/ANT/DNRES/"
+SINASC_FTP_OLD = "/dissemin/publicos/SINASC/1994_1995/Dados/DNRES/"
 # No year ceiling: check_sinasc() goes up to the last year in the listing. The
 # hardcoded 2022 hid 2023, 2024 and 2025 from this check.
 SINASC_YEAR_START = 1994
@@ -325,7 +325,7 @@ def ftp_list_pni():
 
 def ftp_list_sinasc():
     """
-    Connect to DATASUS FTP and LIST both SINASC directories (1996_ + ANT).
+    Connect to DATASUS FTP and LIST both SINASC directories (1996_ + 1994_1995).
     Returns {"success": bool, "files": {FILENAME: size_bytes}, "error": str|None}.
     Filenames are uppercased for consistent comparison.
     """
@@ -336,7 +336,7 @@ def ftp_list_sinasc():
             ftp.login()  # anonymous
 
             files = {}
-            for ftp_path in (SINASC_FTP_MODERN, SINASC_FTP_ANT):
+            for ftp_path in (SINASC_FTP_MODERN, SINASC_FTP_OLD):
                 lines = []
                 ftp.retrlines(f"LIST {ftp_path}", lines.append)
 
@@ -1038,7 +1038,7 @@ def check_sinasc(r2_client, ftp_listing):
 
     FTP file patterns:
       Modern (1996 on):   DN{UF}{YYYY}.DBC  in 1996_/Dados/DNRES/
-      Old    (1994–1995): DNR{UF}{YYYY}.DBC in ANT/DNRES/
+      Old    (1994–1995): DNR{UF}{YYYY}.DBC in 1994_1995/Dados/DNRES/
 
     Manifest partition keys: "{year}-{uf}" (e.g., "2022-SP")
     """

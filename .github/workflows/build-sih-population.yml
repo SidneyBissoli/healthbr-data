@@ -147,7 +147,7 @@ jobs:
           mkdir -p ../smoke-data
           cp tests/fixtures/sih/* ../smoke-data/
           cp "$POP_OUT"/pop_*.parquet ../smoke-data/
-          node scripts/smoke-stdio.mjs --fixtures ../smoke-data --lock surface.lock.json
+          bash ../scripts/pipeline/sih-cubos/consumer-smoke.sh . ../smoke-data
 
       # Gate 3 (dentro do publish): cubes-manifest.mjs --verify com DuckDB; depois
       # os quatro arquivos → manifesto por último → Content-Length pelo domínio.

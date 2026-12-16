@@ -103,6 +103,11 @@ jobs:
         working-directory: consumer
         run: npm ci
 
+      # A mesma chamada do gate 3, sobre a amostra do consumidor: contrato
+      # quebrado reprova aqui, antes dos ~12 min de build.
+      - name: Contrato do smoke do consumidor
+        run: bash $PIPE/consumer-smoke.sh consumer consumer/tests/fixtures/sih
+
       # Ao vivo, contra o espelho: sai 0 (current), 3 (stale) ou 2 (unknown).
       # O exit code não decide nada aqui — o JSON gravado decide, no passo
       # seguinte; por isso `|| true`.
@@ -279,8 +284,7 @@ jobs:
       # Gate 3: o consumidor de referência sobe sobre os cubos NOVOS, expõe a
       # superfície da trava dele (surface.lock.json) e responde às três chamadas.
       - name: Smoke do consumidor sobre os cubos novos (gate)
-        working-directory: consumer
-        run: node scripts/smoke-stdio.mjs --fixtures "$SIH_CUBOS_OUT" --lock surface.lock.json
+        run: bash $PIPE/consumer-smoke.sh consumer "$SIH_CUBOS_OUT"
 
       # Manifesto verificado (DuckDB) + cubos + sidecars + tabelas → sih/cubos/.
       - name: Publicar no canal (sih/cubos/)

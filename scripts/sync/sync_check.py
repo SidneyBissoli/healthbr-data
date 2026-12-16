@@ -87,7 +87,14 @@ SINASC_YEAR_END = 2022  # most recent year on FTP as of 2026-03-08
 # DATASUS FTP (SIH — hospital admissions)
 SIH_FTP_MODERN = "/dissemin/publicos/SIHSUS/200801_/Dados/"
 SIH_FTP_LEGACY = "/dissemin/publicos/SIHSUS/199201_200712/Dados/"
-SIH_YEAR_END = 2026  # most recent year on FTP as of 2026-03-09
+# No year ceiling here: check_sih() goes up to the current year. A hardcoded
+# 2026 would have stopped checking new data in January 2027, silently.
+
+# Published with zero records (header only), so there is nothing to
+# redistribute. Counted as "missing" until 2026-12-16, which kept sih-sp
+# permanently behind and launched its pipeline every week for nothing. The size
+# is part of the key: if DATASUS republishes the file, it is checked again.
+SIH_EMPTY_AT_SOURCE = {"SPAP0710.DBC": 619, "SPAC0909.DBC": 1193}
 # SIH file types redistributed as sub-modules of the sih/ namespace.
 # Key = sync-status dataset id; prefix = R2 prefix (manifest lives at
 # <prefix>/manifest.json); tipo = FTP filename prefix; year_start = first
@@ -111,6 +118,10 @@ HTTP_TIMEOUT = 30
 ES_TIMEOUT = 60  # Elasticsearch aggregations can take longer
 FTP_TIMEOUT = 30
 MAX_RETRIES = 3
+# The FTP drops most connections from outside Brazil but answers at once when it
+# accepts. Three tries within 6 s left the SIH unmeasured in 3 of 8 runs.
+FTP_MAX_RETRIES = 10
+FTP_RETRY_WAIT = 20  # seconds between attempts
 RETRY_BACKOFF = 2  # seconds, multiplied by attempt number
 
 # Empty .dbf files on DATASUS FTP are ~257 bytes (header only, 0 records).
@@ -265,7 +276,7 @@ def ftp_list_pni():
     Returns {"success": bool, "files": {FILENAME: size_bytes}, "error": str|None}.
     Single connection, reused for both doses and cobertura checks.
     """
-    for attempt in range(1, MAX_RETRIES + 1):
+    for attempt in range(1, FTP_MAX_RETRIES + 1):
         try:
             ftp = ftplib.FTP(timeout=FTP_TIMEOUT)
             ftp.connect(DATASUS_FTP_HOST)
@@ -299,8 +310,8 @@ def ftp_list_pni():
         # ftplib.all_errors já é tupla (inclui OSError, logo TimeoutError);
         # aninhá-la noutra tupla faz o except levantar TypeError na 1ª falha.
         except ftplib.all_errors as e:
-            if attempt < MAX_RETRIES:
-                time.sleep(RETRY_BACKOFF * attempt)
+            if attempt < FTP_MAX_RETRIES:
+                time.sleep(FTP_RETRY_WAIT)
                 continue
             # EOFError (conexão fechada) tem str vazia: guardar ao menos o tipo.
             return {"success": False, "files": {}, "error": str(e) or type(e).__name__}
@@ -314,7 +325,7 @@ def ftp_list_sinasc():
     Returns {"success": bool, "files": {FILENAME: size_bytes}, "error": str|None}.
     Filenames are uppercased for consistent comparison.
     """
-    for attempt in range(1, MAX_RETRIES + 1):
+    for attempt in range(1, FTP_MAX_RETRIES + 1):
         try:
             ftp = ftplib.FTP(timeout=FTP_TIMEOUT)
             ftp.connect(DATASUS_FTP_HOST)
@@ -355,8 +366,8 @@ def ftp_list_sinasc():
         # ftplib.all_errors já é tupla (inclui OSError, logo TimeoutError);
         # aninhá-la noutra tupla faz o except levantar TypeError na 1ª falha.
         except ftplib.all_errors as e:
-            if attempt < MAX_RETRIES:
-                time.sleep(RETRY_BACKOFF * attempt)
+            if attempt < FTP_MAX_RETRIES:
+                time.sleep(FTP_RETRY_WAIT)
                 continue
             # EOFError (conexão fechada) tem str vazia: guardar ao menos o tipo.
             return {"success": False, "files": {}, "error": str(e) or type(e).__name__}
@@ -370,7 +381,7 @@ def ftp_list_sih():
     Returns {"success": bool, "files": {FILENAME: size_bytes}, "error": str|None}.
     Filenames are uppercased for consistent comparison.
     """
-    for attempt in range(1, MAX_RETRIES + 1):
+    for attempt in range(1, FTP_MAX_RETRIES + 1):
         try:
             ftp = ftplib.FTP(timeout=FTP_TIMEOUT)
             ftp.connect(DATASUS_FTP_HOST)
@@ -414,8 +425,8 @@ def ftp_list_sih():
         # ftplib.all_errors já é tupla (inclui OSError, logo TimeoutError);
         # aninhá-la noutra tupla faz o except levantar TypeError na 1ª falha.
         except ftplib.all_errors as e:
-            if attempt < MAX_RETRIES:
-                time.sleep(RETRY_BACKOFF * attempt)
+            if attempt < FTP_MAX_RETRIES:
+                time.sleep(FTP_RETRY_WAIT)
                 continue
             # EOFError (conexão fechada) tem str vazia: guardar ao menos o tipo.
             return {"success": False, "files": {}, "error": str(e) or type(e).__name__}
@@ -1108,6 +1119,32 @@ def check_sinasc(r2_client, ftp_listing):
     }
 
 
+def track_lag(results, previous, checked_at):
+    """
+    Carry, across runs, since when each partition is behind its source.
+
+    The sync-status only said "behind now"; nobody could tell one day from one
+    month. Adds to each dataset block (in place):
+      last_measured_at — last run that really compared it with the source;
+      behind_since     — {partition: first run that saw it missing/outdated}.
+    A run that could not measure (check_failed) keeps both as they were: not
+    measuring neither proves nor clears a lag.
+    """
+    for key, ds in results.items():
+        old = previous.get(key, {})
+        if ds.get("status") == "check_failed":
+            ds["last_measured_at"] = old.get("last_measured_at")
+            ds["behind_since"] = old.get("behind_since", {})
+            continue
+        seen = old.get("behind_since", {})
+        ds["last_measured_at"] = checked_at
+        ds["behind_since"] = {
+            d["partition"]: seen.get(d["partition"], checked_at)
+            for d in ds.get("details", [])
+            if d.get("status") in ("missing", "outdated")
+        }
+
+
 def check_sih(r2_client, ftp_listing, dataset_id="sih-rd"):
     """
     Check one SIH file type (RD or SP) against the FTP listing.
@@ -1151,7 +1188,7 @@ def check_sih(r2_client, ftp_listing, dataset_id="sih-rd"):
     details = []
     counters = {}
 
-    for year in range(year_start, SIH_YEAR_END + 1):
+    for year in range(year_start, now.year + 1):
         max_month = now.month if year == now.year else 12
         yy = f"{year % 100:02d}"
         for month in range(1, max_month + 1):
@@ -1162,6 +1199,7 @@ def check_sih(r2_client, ftp_listing, dataset_id="sih-rd"):
                 ftp_size = ftp_files.get(filename)
                 source_exists = (
                     ftp_size is not None and ftp_size > EMPTY_DBF_THRESHOLD
+                    and SIH_EMPTY_AT_SOURCE.get(filename) != ftp_size
                 )
 
                 source = {
@@ -1325,6 +1363,10 @@ def main():
         print(f"  {dataset_id}: marcas de conferência — {len(marks)} partições "
               f"conferidas, {wrote['written']} gravadas em {key}"
               + (f" (ERRO: {wrote['error']})" if wrote["error"] else ""))
+
+    # --- Há quanto tempo cada dataset está atrás da fonte / sem medição ---
+    previous = load_manifest(r2_client, "sync-status.json") or {}
+    track_lag(results, previous.get("datasets", {}), now.strftime("%Y-%m-%dT%H:%M:%SZ"))
 
     # --- Assemble output ---
     output = {

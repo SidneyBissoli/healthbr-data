@@ -1,0 +1,61 @@
+name: Production health
+
+# Todo dia: a produção cumpriu o que promete? Existe porque duas falhas ficaram
+# escondidas em dezembro de 2026 — a manutenção falha numa VPS que se apaga (sem
+# run vermelho no GitHub) e o gate dos cubos só rodava quando havia cubo novo.
+# Vermelho aqui aparece no portfolio-monitor e volta a verde sozinho quando a
+# causa é resolvida. Regras do veredito: scripts/maintenance/veredito.py.
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Testes sem rede; também o CI dos pull requests. Os do sync_check rodam no
+  # próprio sync-check.yml, antes do motor.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/maintenance/run-maintenance-test.sh
+      - run: python3 scripts/maintenance/veredito_test.py
+      - uses: r-lib/actions/setup-r@v2
+        timeout-minutes: 10
+        with:
+          r-version: release
+          use-public-rspm: true
+      - run: Rscript -e 'install.packages(c("glue", "curl"))'
+      - run: Rscript scripts/pipeline/sih-ftp-breaker-test.R
+
+  # A chamada do gate dos cubos, sobre a amostra do próprio consumidor.
+  consumer-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: SidneyBissoli/sih-br-mcp
+          path: consumer
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci
+        working-directory: consumer
+      - run: bash scripts/pipeline/sih-cubos/consumer-smoke.sh consumer consumer/tests/fixtures/sih
+
+  # Fora dos pull requests: julga o estado do canal, não o código do PR.
+  verdict:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Veredito da manutenção e dos dados
+        run: python3 scripts/maintenance/veredito.py

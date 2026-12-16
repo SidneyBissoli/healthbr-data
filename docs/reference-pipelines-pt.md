@@ -1150,8 +1150,34 @@ próprio script.
   timeouts até o watchdog de 14h (a rodada de 17/ago gastou >900
   tentativas falhas). O prefetch paralelo devolve o veredito por UF, e o
   fallback sequencial não insiste em arquivos já dados como inexistentes.
-  Meses estritamente futuros são pulados sem abrir conexão. Testes:
-  `Rscript scripts/pipeline/sih-ftp-breaker-test.R`.
+  Testes: `Rscript scripts/pipeline/sih-ftp-breaker-test.R`.
+- **O que baixar vem da listagem do FTP (SIH, 16/dez/2026):** o pipeline lê
+  uma vez os dois diretórios e só pede o que existe e não está no controle.
+  Antes ele pedia toda combinação ano × mês × UF ausente do controle: 199
+  arquivos do SP e 74 do RD que o DATASUS nunca publicou (SP de 1997-01 a
+  1997-05, RR dos anos 90, meses por vir). Na rodada de 14/dez isso custou
+  5h07 ao sih-sp antes do primeiro arquivo, e ele morreu no teto de 14 h. As
+  conexões também passaram a ser reusadas (uma por worker, não uma por
+  arquivo), com 20 s de espera em vez de 60.
+- **Rodada incompleta não é sucesso (SIH, 16/dez/2026):** se algum arquivo
+  publicado na fonte não entrou, o pipeline sai com **76**. Antes ele saía com
+  0: na mesma rodada o sih-rd deixou 20 arquivos para trás e constou como OK.
+  Lote cujo upload ou manifesto falha sai do controle e é refeito; e uma
+  leitura falha do manifesto aborta o lote, em vez de recomeçar o arquivo.
+- **Segunda passada:** o que falhar é refeito uma vez na mesma VPS, 30 min
+  depois, dentro do teto de 44 h. `failures` traz o motivo:
+  `ftp-indisponivel`, `incompleto`, `tempo-esgotado`, `erro-N`, `sem-tempo`.
+- **Vigilância diária (production-health.yml, 16/dez/2026):** a VPS se apaga
+  ao terminar e não deixa run vermelho; por isso a falha do sih-sp só existia
+  no `last-run.json`. O workflow roda `scripts/maintenance/veredito.py` e
+  reprova rodada falha ou morta, sync-check parado, dataset sem medição ou
+  partição atrás da fonte há mais de 10 dias (`last_measured_at` e
+  `behind_since` do `sync-status.json`). FTP fora do ar numa rodada é só
+  aviso. O mesmo workflow roda todo dia a chamada do gate dos cubos
+  (`consumer-smoke.sh`), que em dez/2026 ficou 11 dias quebrada sem rodar.
+- **Vazios na fonte:** `SPAP0710.dbc` e `SPAC0909.dbc` existem no FTP sem
+  nenhum registro; `SIH_EMPTY_AT_SOURCE` (sync_check.py) os tira de
+  `missing`, por nome e tamanho.
 - **Inspecionar uma rodada:** `bash scripts/maintenance/inspect-last-run.sh`
   resume `last-run.json` + `last-run.log` + checkpoints do R2 (VPS ativa,
   plano, uma linha por pipeline com início/fim/duração/resultado, lotes
@@ -1257,7 +1283,8 @@ node scripts/pipeline/sih-cubos/canal-state.mjs --out state     # o que está pu
 
 ---
 
-*Última atualização: 09/out/2026 — §15 conferência por partição (S2): o sync-check
+*Última atualização: 16/dez/2026 — §15 SIH pela listagem do FTP, saída 76, segunda
+passada e production-health.yml; 09/out/2026 — §15 conferência por partição (S2): o sync-check
 grava `last_checked_at`/`check_method` em `sih/rd/manifest.json` com `If-Match`, o
 pipeline SIH grava `"md5"` ao reprocessar, o resumo 1.1.0 anuncia os campos;
 07/out/2026 — §15 maintenance.yml: a guarda de VPS ativa

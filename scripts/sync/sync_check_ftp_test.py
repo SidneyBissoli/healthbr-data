@@ -50,9 +50,9 @@ class FtpForaDoAr(unittest.TestCase):
                     self.assertFalse(resultado["success"])
                     self.assertEqual(resultado["files"], {})
                     self.assertTrue(resultado["error"])
-                    # Tentou MAX_RETRIES vezes, com espera entre as tentativas.
-                    self.assertGreaterEqual(ftp.retrlines.call_count, sync_check.MAX_RETRIES)
-                    self.assertEqual(dormir.call_count, sync_check.MAX_RETRIES - 1)
+                    # Tentou FTP_MAX_RETRIES vezes, com espera entre as tentativas.
+                    self.assertGreaterEqual(ftp.retrlines.call_count, sync_check.FTP_MAX_RETRIES)
+                    self.assertEqual(dormir.call_count, sync_check.FTP_MAX_RETRIES - 1)
 
     def test_recupera_na_segunda_tentativa(self):
         for listar in LISTAGENS:

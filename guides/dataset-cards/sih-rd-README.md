@@ -229,7 +229,7 @@ Key variables in the most recent schema:
 | `COMPLEX` | Complexity level |
 
 > For the complete variable list across all 14 schemas, see the
-> [exploration document](https://github.com/SidneyBissoli/healthbr-data/blob/main/docs/sih/exploration-pt.md).
+> [exploration document](https://github.com/SidneyBissoli/healthbr-data/blob/master/docs/sih/exploration-pt.md).
 
 ## Source and processing
 
@@ -302,7 +302,7 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
 | Dataset | Period | Records | Link |
 |---------|--------|---------|------|
 | SIH SP (professional services / acts per admission) | 1997–present | ~3,199M | [sih-sp](https://huggingface.co/datasets/SidneyBissoli/sih-sp) |
-| SINASC (live births) | 1994–2022 | 85M+ | [sinasc](https://huggingface.co/datasets/SidneyBissoli/sinasc) |
+| SINASC (live births) | 1994–2025 | 92M+ | [sinasc](https://huggingface.co/datasets/SidneyBissoli/sinasc) |
 | SI-PNI Microdados (vaccination) | 2020–present | 736M+ | [sipni-microdados](https://huggingface.co/datasets/SidneyBissoli/sipni-microdados) |
 | SI-PNI COVID (vaccination) | 2021–present | 608M+ | [sipni-covid](https://huggingface.co/datasets/SidneyBissoli/sipni-covid) |
 | SI-PNI Agregados — Doses | 1994–2019 | 84M+ | [sipni-agregados-doses](https://huggingface.co/datasets/SidneyBissoli/sipni-agregados-doses) |

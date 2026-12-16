@@ -20,7 +20,7 @@ admissions) in 3 lines of R or Python code.
 | SI-PNI Historical aggregates (doses) | `sipni/agregados/doses/` | ~84M | 1994–2019 | ✅ Available |
 | SI-PNI Historical aggregates (coverage) | `sipni/agregados/cobertura/` | ~2.8M | 1994–2019 | ✅ Available |
 | SI-PNI Official dictionaries (reference tables) | `sipni/dicionarios/` | 6 tables | 2019 snapshot | ✅ Available |
-| SINASC Live births (microdata) | `sinasc/` | ~85M | 1994–2022 | ✅ Available |
+| SINASC Live births (microdata) | `sinasc/` | ~92M | 1994–2025 | ✅ Available |
 | SIH Hospital admissions — AIH reduzida (RD, microdata) | `sih/rd/` | ~415M | 1992–present | ✅ Available |
 | SIH Professional services — acts per admission (SP, microdata) | `sih/sp/` | ~3.20B | 1997–present | ✅ Available |
 | SIH Hospital admissions — yearly cubes (causes, monthly series, ICSAP by municipality; derived from `sih/rd/` by the [`sih-cubos` pipeline](scripts/pipeline/sih-cubos/) of this repo, rebuilt weekly when the mirror changes; consumed by [sih-br-mcp](https://github.com/SidneyBissoli/sih-br-mcp)) | `sih/cubos/` | 34 years, ~1.5 GB | 1992–2025 (1992–1997 in ICD-9 decoded by table, `uf` = hospital file state, nominal currency of the time; `race` null before 2008; ICSAP share in the csapAIH universe — see [sih-cubos-README](guides/dataset-cards/sih-cubos-README.md)) | ✅ Available |
@@ -129,7 +129,7 @@ Researchers (R, Python, or any Parquet-compatible tool)
 - ✅ Historical aggregated doses (SI-PNI), 1994–2019 — 84M+ records
 - ✅ Historical aggregated coverage (SI-PNI), 1994–2019 — 2.8M+ records
 - ✅ Official SI-PNI dictionaries (reference tables)
-- ✅ Live birth microdata (SINASC), 1994–2022 — 85M+ records
+- ✅ Live birth microdata (SINASC), 1994–2025 — 92M+ records
 - ✅ Hospital admission microdata (SIH, AIH reduzida), 1992–present — 415M+ records
 - ✅ Automated maintenance (weekly sync check + on-demand VPS)
 - 📋 R package `healthbR` for integrated access

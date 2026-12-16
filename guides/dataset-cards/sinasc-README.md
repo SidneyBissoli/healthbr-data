@@ -13,7 +13,7 @@ tags:
   - live-births
   - maternal-health
   - vital-statistics
-pretty_name: "SINASC — Live Birth Records (Brazil, 1994–2022)"
+pretty_name: "SINASC — Live Birth Records (Brazil, 1994–2025)"
 size_categories:
   - 10M<n<100M
 task_categories:
@@ -22,10 +22,10 @@ source_datasets:
   - original
 ---
 
-# SINASC — Live Birth Records (Brazil, 1994–2022)
+# SINASC — Live Birth Records (Brazil, 1994–2025)
 
 Individual-level live birth records from Brazil's Live Birth Information
-System (SINASC), covering 29 years of vital statistics data. Each record
+System (SINASC), covering 32 years of vital statistics data. Each record
 corresponds to one Declaration of Live Birth (DNV) and includes maternal,
 newborn, and delivery characteristics. Converted from legacy .dbc files
 to Apache Parquet.
@@ -37,10 +37,10 @@ to Apache Parquet.
 | Item | Detail |
 |------|--------|
 | **Official source** | DATASUS FTP / Ministry of Health |
-| **Temporal coverage** | 1994–2022 |
+| **Temporal coverage** | 1994–2025 |
 | **Geographic coverage** | All 27 Brazilian states (by municipality of occurrence) |
 | **Granularity** | Individual: one row per live birth |
-| **Volume** | 85M+ records (783 .dbc files processed) |
+| **Volume** | 92,418,693 records (864 .dbc files: 27 states × 32 years, no gaps) |
 | **Format** | Apache Parquet, partitioned by `ano/uf` |
 | **Data types** | All fields stored as `string` (preserves original format) |
 | **Update frequency** | Annual (source publishes ~12–15 months after reference year) |
@@ -48,10 +48,10 @@ to Apache Parquet.
 
 ## Resumo em português
 
-**SINASC — Registros de Nascidos Vivos (Brasil, 1994–2022)**
+**SINASC — Registros de Nascidos Vivos (Brasil, 1994–2025)**
 
 Microdados individuais de nascidos vivos do Sistema de Informações sobre
-Nascidos Vivos (SINASC), cobrindo 29 anos de estatísticas vitais. Cada
+Nascidos Vivos (SINASC), cobrindo 32 anos de estatísticas vitais. Cada
 registro corresponde a uma Declaração de Nascido Vivo (DNV) e inclui
 características maternas, do recém-nascido e do parto. Convertidos de
 arquivos .dbc legados para Apache Parquet.
@@ -59,10 +59,10 @@ arquivos .dbc legados para Apache Parquet.
 | Item | Detalhe |
 |------|---------|
 | **Fonte oficial** | FTP DATASUS / Ministério da Saúde |
-| **Cobertura temporal** | 1994–2022 |
+| **Cobertura temporal** | 1994–2025 |
 | **Cobertura geográfica** | Todos os 27 estados brasileiros (por município de ocorrência) |
 | **Granularidade** | Individual: uma linha por nascido vivo |
-| **Volume** | 85M+ registros (783 arquivos .dbc processados) |
+| **Volume** | 92.418.693 registros (864 arquivos .dbc: 27 UFs × 32 anos, sem lacunas) |
 | **Formato** | Apache Parquet, particionado por `ano/uf` |
 | **Atualização** | Anual (fonte publica ~12–15 meses após o ano de referência) |
 
@@ -88,9 +88,9 @@ Sys.setenv(
 )
 
 # Open a single year (fastest)
-ds <- open_dataset("s3://healthbr-data/sinasc/ano=2022/", format = "parquet")
+ds <- open_dataset("s3://healthbr-data/sinasc/ano=2025/", format = "parquet")
 
-# Example: live births in São Paulo, 2022, by sex
+# Example: live births in São Paulo, 2025, by sex
 ds |>
   filter(uf == "SP") |>
   count(SEXO) |>
@@ -117,12 +117,12 @@ s3 = fs.S3FileSystem(
 
 # Single year
 dataset = pds.dataset(
-    "healthbr-data/sinasc/ano=2022/",
+    "healthbr-data/sinasc/ano=2025/",
     filesystem=s3,
     format="parquet",
     partitioning="hive"
 )
-# Example: live births in São Paulo, 2022
+# Example: live births in São Paulo, 2025
 table = dataset.to_table(filter=(pds.field("uf") == "SP"))
 print(table.to_pandas().head())
 ```
@@ -146,7 +146,7 @@ s3://healthbr-data/sinasc/
   ano=1995/
     ...
   ...
-  ano=2022/
+  ano=2025/
     uf=AC/
       part-0.parquet
     ...
@@ -157,33 +157,36 @@ s3://healthbr-data/sinasc/
 ## Historical schemas
 
 The Declaration of Live Birth (DNV) form underwent multiple revisions since
-1994. The dataset preserves 12 distinct schemas:
+1994. The files hold 17 distinct sets of columns. Until 2001 the set can also
+vary between states within the same year:
 
-| Schema | Period | Columns | Key characteristics |
-|:------:|--------|:-------:|---------------------|
-| 1 | 1994–1995 | 27 | Distinct naming convention; mapped to modern names |
-| 2 | 1996–1998 | 21 | First modern naming convention |
-| 3 | 1999–2000 | 20 | |
-| 4 | 2001 | 23 | |
-| 5 | 2002–2005 | 26 | |
-| 6 | 2006–2009 | 29 | |
-| 7 | 2010 | 55 | Major form expansion |
-| 8 | 2011 | 56 | |
-| 9 | 2012 | 56 | |
-| 10 | 2013 | 59 | |
-| 11 | 2014–2017 | 61 | |
-| 12 | 2018–2022 | 61 | Same as schema 11 (case normalization only) |
+| Period | Columns | Key characteristics |
+|--------|:-------:|---------------------|
+| 1994–1995 | 27 | Older form; names mapped to the modern ones (see below) |
+| 1996 | 21 | First modern naming convention |
+| 1997 | 21–23 | 24 states with 21 columns, 3 with 22 or 23 |
+| 1998 | 21 | |
+| 1999 | 20–22 | Varies by state |
+| 2000 | 20, 21 or 26 | 25 states with 20 columns |
+| 2001 | 23 or 25 | 26 states with 23 columns |
+| 2002–2005 | 26 | |
+| 2006–2009 | 29 | |
+| 2010 | 55 | Major form expansion |
+| 2011 | 56 | |
+| 2012 | 56 | Same number of columns as 2011, different set |
+| 2013 | 60 | |
+| 2014–2025 | 61 | |
 
-The number of columns varies by year and state. Columns not present in a
-given era will be absent from that partition's Parquet file.
+Columns not present in a given era are absent from that partition's Parquet
+file. Use `unify_schemas = TRUE` (Arrow) to read several years together.
 
-## Schema (modern era, 2018–2022)
+## Schema (modern era, 2014–2025)
 
 Key variables in the most recent schema (61 columns):
 
 | Variable | Description |
 |----------|-------------|
-| `NUMERODN` | Declaration of Live Birth ID |
+| `CONTADOR` | Record counter (not the Declaration of Live Birth number) |
 | `CODESTAB` | Health facility code |
 | `CODMUNNASC` | Municipality of occurrence (IBGE 6-digit) |
 | `LOCNASC` | Place of birth (1=hospital, 2=other health facility, 3=home, 4=other, 5=indigenous village) |
@@ -208,34 +211,38 @@ Key variables in the most recent schema (61 columns):
 | `QTDFILMORT` | Mother's number of deceased children |
 
 > For the complete variable list across all eras, see the
-> [exploration document](https://github.com/SidneyBissoli/healthbr-data/blob/main/docs/sinasc/exploration-pt.md).
+> [exploration document](https://github.com/SidneyBissoli/healthbr-data/blob/master/docs/sinasc/exploration-pt.md).
 
 ## Schema unification (1994–1995)
 
-Records from 1994–1995 use a different naming convention. The pipeline maps
-20 fields to their modern equivalents (e.g., `CODIGO` → `NUMERODN`,
-`MUNI_OCOR` → `CODMUNNASC`). Date fields are converted from `YYYYMMDD` to
-`DDMMYYYY` for consistency. Six local fields without national equivalents
-are preserved as extra columns (`CARTORIO`, `DATA_CART`, `AREA`,
-`BAIRRO_MAE`, `CRS_MAE`, `CRS_OCOR`). Four internal control fields are
-discarded (`ETNIA`, `FIL_ABORT`, `NUMEXPORT`, `CRITICA` — all nearly 100%
-null).
+Records from 1994–1995 use a different naming convention. The pipeline renames
+12 fields to their modern equivalents (e.g., `MUNI_OCOR` → `CODMUNNASC`,
+`TIPO_PARTO` → `PARTO`) and converts date fields from `YYYYMMDD` to `DDMMYYYY`.
+Fields without a modern equivalent are kept under their original names
+(`CARTORIO`, `DATA_CART`, `AREA`, `BAIRRO_MAE`, `CRS_MAE`, `CRS_OCOR`,
+`NUM_EXPORT`). Three fields are discarded (`ETNIA`, `FIL_ABORT`, `CRITICA`).
+
+Race/color is published as `RACCOR` in these two years, as spelled in the
+source, not as `RACACOR`. It is filled in for only 560 of the 5,396,300
+records.
+
+In 2026 DATASUS republished both years without the Declaration of Live Birth
+number, and this dataset follows the source: the `NUMERODN` column that earlier
+copies of 1994–1995 carried was removed on 2026-12-16.
 
 ## Source and processing
 
-**Original source:** 843 .dbc files from the DATASUS FTP server, covering
-two directories: `NOV/DNRES/` (1996–2022, 734 files) and `ANT/DNRES/`
-(1994–1995, 109 files). Of these, 783 were successfully processed
-(remaining were unavailable on the FTP server at processing time).
+**Original source:** 864 .dbc files from the DATASUS FTP server, in two
+directories: `1996_/Dados/DNRES/` (1996–2025, 810 files) and
+`1994_1995/Dados/DNRES/` (1994–1995, 54 files). The national files (`DNBR`)
+and the files of mothers living abroad (`DNEX`), published in the same
+directories, are not included.
 
 **Processing:** .dbc → R (`read.dbc::read.dbc()`) → schema unification
 (1994–1995 name mapping + date format conversion) → all fields cast to
-`character` → Parquet (`arrow::write_dataset()`) → upload to R2 (`rclone`).
-No value transformations are applied — field values are published exactly
-as provided by the Ministry of Health.
-
-**Bootstrap:** 783 files, 85,033,402 records, 0 errors, 117 minutes on
-Hetzner CX21.
+`character` → Parquet → upload to R2 (`rclone`). Apart from the 1994–1995 date
+format, no value transformations are applied — field values are published
+exactly as provided by the Ministry of Health.
 
 ## Reproducibility & provenance
 
@@ -265,21 +272,21 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
 
 1. **Government data, not ours.** Values are preserved exactly as in the
    original .dbc files, including any inconsistencies or missing data.
-2. **Twelve historical schemas.** The number of columns varies by year
-   (21–61). Queries spanning multiple eras must handle missing columns.
+2. **Many historical schemas.** The number of columns varies by year, and
+   until 2001 also by state (20–61). Queries spanning multiple eras must handle missing columns.
 3. **All fields are strings.** Numeric fields (weight, Apgar scores, age)
    and dates (DDMMYYYY format) must be parsed by the user.
-4. **OpenDATASUS inaccessible.** The S3 endpoint returned HTTP 403 at
-   processing time (March 2026). FTP is the only viable source.
-5. **Coverage ends at 2022.** The most recent year available on the FTP
-   server at processing time. Newer years will be added as they become
-   available.
+4. **No declaration number.** No year carries `NUMERODN`, so records cannot
+   be linked to other systems by that key.
+5. **Preliminary data not included.** Only the years DATASUS publishes in its
+   main directory are here. New years are added automatically once they
+   appear there.
 6. **By municipality of occurrence.** Records are classified by where the
    birth occurred, not where the mother resides. Use `CODMUNRES` for
    residence-based analysis.
-7. **60 files unavailable.** 60 of the 843 expected files (grid of 27
-   UFs × all years) were not found on the FTP server. These are mostly
-   from 1994–1995 for states with smaller populations.
+7. **Race/color nearly empty in the first years.** `RACCOR` (1994–1995) is
+   filled in for about 0.01% of the records and `RACACOR` in 1996 for about
+   1.3%.
 
 ## Related datasets
 
@@ -311,4 +318,4 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
 
 ---
 
-*Last updated: 2026-03-08*
+*Last updated: 2026-12-16*

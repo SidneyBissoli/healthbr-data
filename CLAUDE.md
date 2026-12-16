@@ -101,8 +101,9 @@ Shared mechanics every pipeline follows:
        1. restore data/controle_versao_*.csv checkpoints from r2:maintenance/checkpoints/
        2. scripts/maintenance/prepare_maintenance.py → which datasets to run (+ prunes CSVs)
        3. run pipelines in order sinasc → sipni-microdados → sipni-covid → sih-rd → sih-sp,
-          each under `timeout 14h` (sinasc 4h), 44h in total; whatever fails runs once more
-          in a second pass; log + checkpoints pushed to R2 after each
+          each under `timeout 14h`, 44h in total; whatever fails runs again, up to 4 passes
+          when the source is to blame, 2 when the pipeline itself broke;
+          log + checkpoints pushed to R2 after each
        4. commit + push controle CSVs as healthbr-maintenance-bot (this push re-triggers
           sync-check to refresh the dashboard, and sync-check then runs
           `gh workflow run rebuild-sih-cubes.yml` so stale SIH cubes are rebuilt)
@@ -130,7 +131,7 @@ are normal machine output — `git pull` before pushing; never rewrite them.
 "/c/Program Files/R/R-4.6.1/bin/Rscript.exe" scripts/pipeline/sih-ftp-breaker-test.R   # 29 checks
 "/c/Program Files/R/R-4.6.1/bin/Rscript.exe" scripts/pipeline/sinasc-ftp-test.R       # SINASC_AO_VIVO=1 also reads the real listing
 bash -n scripts/maintenance/run-maintenance.sh scripts/maintenance/inspect-last-run.sh
-bash scripts/maintenance/run-maintenance-test.sh   # second pass and failure reasons
+bash scripts/maintenance/run-maintenance-test.sh   # passes and failure reasons
 python scripts/maintenance/veredito_test.py        # daily verdict
 python scripts/maintenance/veredito.py             # the verdict itself, on the public channel
 python scripts/sync/sync_check_ftp_test.py   # FTP-down handling of the sync engine (also runs in sync-check.yml)

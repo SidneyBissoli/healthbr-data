@@ -48,7 +48,7 @@ whenever pipeline behaviour changes, and bump its "Última atualização" footer
 | `sipni/covid/microdados/` | `scripts/pipeline/sipni-covid-pipeline.py` | Python (polars) | OpenDATASUS CSV, per UF | `data/controle_versao_covid.csv` |
 | `sipni/agregados/{doses,cobertura}/` | `sipni-agregados-*-pipeline-r.R` | R (foreign) | DATASUS FTP .dbf, 1994–2019 (static) | `controle_versao_sipni_agregados_*.csv` |
 | `sipni/dicionarios/` | `sipni-dicionarios-pipeline-r.R` | R | .cnv/.dbf (static) | none |
-| `sinasc/` | `sinasc-pipeline-r.R` | R (read.dbc) | DATASUS FTP .dbc, 1994–2022 | `controle_versao_sinasc.csv` |
+| `sinasc/` | `sinasc-pipeline-r.R` | R (read.dbc) | DATASUS FTP .dbc, 1994–last final year | `controle_versao_sinasc.csv` |
 | `sih/rd/` (AIH reduzida) | `sih-pipeline-r.R` (`SIH_TIPO=RD`, default) | R (read.dbc) | DATASUS FTP .dbc, 1992–present | `controle_versao_sih_rd.csv` |
 | `sih/sp/` (serviços profissionais) | `sih-pipeline-r.R` (`SIH_TIPO=SP`) | R (read.dbc) | DATASUS FTP .dbc, 1997–present | `controle_versao_sih_sp.csv` |
 | `sih/cubos/` (yearly cubes, **derived**) | `scripts/pipeline/sih-cubos/` (`build-aggregations.R` + Node gates) | R (arrow, healthbR) + Node | `sih/rd/` via healthbR, 1992–present | `controle_versao_sih_cubos.csv` (one row per build; **state is the channel**, not git) |
@@ -128,6 +128,7 @@ are normal machine output — `git pull` before pushing; never rewrite them.
 # Syntax / unit checks that run on Windows (no network, no R2)
 "/c/Program Files/R/R-4.6.1/bin/Rscript.exe" -e "invisible(parse('scripts/pipeline/sih-pipeline-r.R'))"
 "/c/Program Files/R/R-4.6.1/bin/Rscript.exe" scripts/pipeline/sih-ftp-breaker-test.R   # 29 checks
+"/c/Program Files/R/R-4.6.1/bin/Rscript.exe" scripts/pipeline/sinasc-ftp-test.R       # SINASC_AO_VIVO=1 also reads the real listing
 bash -n scripts/maintenance/run-maintenance.sh scripts/maintenance/inspect-last-run.sh
 bash scripts/maintenance/run-maintenance-test.sh   # second pass and failure reasons
 python scripts/maintenance/veredito_test.py        # daily verdict

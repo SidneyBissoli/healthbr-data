@@ -758,7 +758,7 @@ rclone ls r2:healthbr-data/sipni/dicionarios/ --transfers 16 --checkers 32
 
 ### Objetivo
 
-Baixar microdados de nascidos vivos do SINASC (1994–2022) do FTP do
+Baixar microdados de nascidos vivos do SINASC (1994 em diante) do FTP do
 DATASUS (arquivos .dbc), aplicar schema unificado para harmonizar 12
 schemas históricos, converter para Parquet particionado (ano/uf), e
 armazenar no Cloudflare R2 para redistribuição.
@@ -776,7 +776,7 @@ Cloudflare R2 (armazenamento permanente)
 Pesquisadores (pacote R healthbR)
 ```
 
-### Números finais
+### Números finais (bootstrap de março de 2026)
 
 | Métrica | Valor |
 |---------|-------|
@@ -802,7 +802,7 @@ Pesquisadores (pacote R healthbR)
 | Conversão de datas | Não | **Sim** (YYYYMMDD → DDMMYYYY na era 1994–1995) |
 | Volume | ~1,5 GB (doses), ~50 MB (cobertura) | **~5,4 GB** |
 | Registros | 84M (doses), 2,8M (cobertura) | **85M** |
-| Diretórios FTP | 1 (`PNI/DADOS/`) | **2** (`NOV/DNRES/` + `ANT/DNRES/`) |
+| Diretórios FTP | 1 (`PNI/DADOS/`) | **2** (`1996_/Dados/DNRES/` + `ANT/DNRES/`) |
 | Prefixo de arquivo | DPNI/CPNI (fixo) | **DN** (moderna) / **DNR** (1994–1995) |
 
 Este é o **primeiro pipeline com formato .dbc** e o primeiro fora do
@@ -816,7 +816,7 @@ Leitura via `read.dbc::read.dbc()` (R). O pacote precisa ser instalado
 separadamente: `install.packages("read.dbc")`.
 
 **12 schemas históricos:** A DNV (Declaração de Nascido Vivo) evoluiu de
-30 campos (1994–1995) para 61 campos (2018–2022), passando por 12
+30 campos (1994–1995) para 61 campos (2018 em diante), passando por 12
 configurações distintas. Os dados são publicados com o schema original
 de cada era — `open_dataset(unify_schemas = TRUE)` do Arrow preenche
 automaticamente colunas ausentes com `null`.
@@ -831,8 +831,27 @@ descartados. Mapeamento documentado em `docs/sinasc/exploration-pt.md`,
 seção 9.5.
 
 **Dois diretórios FTP:** Era antiga em `ANT/DNRES/` (prefixo `DNR`),
-era moderna em `NOV/DNRES/` (prefixo `DN`). O pipeline seleciona
+era moderna em `1996_/Dados/DNRES/` (prefixo `DN`). O pipeline seleciona
 automaticamente via `info_arquivo(uf, ano)`.
+
+**A pasta `NOV/DNRES/` está congelada (16/dez/2026):** o pipeline e o
+sync-check liam dela, com o ano final fixo em 2022. O DATASUS passou a
+publicar só em `1996_/Dados/DNRES/`, e 2023, 2024 e 2025 ficaram de fora
+enquanto o painel dizia "em dia". A pasta viva também traz 2013 e 2016
+revisados: em AC, RR e SE, 2013 ganhou `CONSPRENAT` e teve poucas correções
+em `CODANOMAL`; 2016 teve `CODOCUPMAE` e `DTRECORIGA` corrigidos. Os demais
+anos de 1996 a 2022 têm o mesmo tamanho nas duas pastas.
+
+**1994–1995 seguem em `ANT/DNRES/`:** a pasta nova `1994_1995/Dados/DNRES/`
+traz os mesmos valores (conferido em AC, RR e SE), mas sem `CODIGO`, o número
+da declaração, que o pipeline publica como `NUMERODN`; no lugar há um
+contador. Adotá-la apagaria essa coluna: decisão em aberto.
+
+**Preliminares:** `PRELIM/DNRES/` (hoje só 2026) não é lido.
+
+**O que baixar vem da listagem do FTP,** sem teto de ano. Saídas: 75 (FTP fora
+do ar) e 76 (arquivo publicado que não entrou). Ano cujo upload ou manifesto
+falha não entra no controle. Testes: `Rscript scripts/pipeline/sinasc-ftp-test.R`.
 
 **Instalação do `read.dbc` no Hetzner:** O pacote depende de compilação
 C. Ver `scripts/pipeline/install-read-dbc.R` para o procedimento de
@@ -1186,10 +1205,11 @@ próprio script.
   analisa um log local.
 - **Custo por rodada:** cpx42 por hora (~€0,04/h × duração) + centavos
   de snapshot/mês. Sem rodadas quando não há deriva.
-- **SINASC — anos novos:** quando o DATASUS publicar um ano novo,
-  atualizar `SINASC_YEAR_END` em `scripts/sync/sync_check.py` e (na
-  rodada da VPS) a env var `SINASC_ANO_FIM` — ver comentário no
-  pipeline. Sem isso o ano novo não é detectado nem processado.
+- **SINASC — anos novos:** entram sozinhos (16/dez/2026): o último ano é o da
+  listagem do FTP. Se o DATASUS mudar de pasta outra vez, o
+  `production-health.yml` fica vermelho: a partir de julho, o último ano da
+  fonte (`last_source_year` do `sync-status.json`) tem de ser pelo menos o
+  ano corrente menos 2.
 - **sipni-covid:** só roda se `data/controle_versao_covid.csv` existir
   no repo (sem ele o pipeline reprocessaria os ~272 GB do zero). O
   controle do bootstrap vive na VPS antiga em `/root/data/` — commitá-lo
@@ -1283,7 +1303,8 @@ node scripts/pipeline/sih-cubos/canal-state.mjs --out state     # o que está pu
 
 ---
 
-*Última atualização: 16/dez/2026 — §15 SIH pela listagem do FTP, saída 76, segunda
+*Última atualização: 16/dez/2026 — §13 SINASC na pasta viva do FTP, sem teto de
+ano; §15 SIH pela listagem do FTP, saída 76, segunda
 passada e production-health.yml; 09/out/2026 — §15 conferência por partição (S2): o sync-check
 grava `last_checked_at`/`check_method` em `sih/rd/manifest.json` com `If-Match`, o
 pipeline SIH grava `"md5"` ao reprocessar, o resumo 1.1.0 anuncia os campos;

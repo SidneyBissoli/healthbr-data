@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa o laço das duas passadas de run-maintenance.sh com pipelines falsos
+# Testa o laço das passadas de run-maintenance.sh com pipelines falsos
 # (sem rede, sem R2, sem VPS).  Rodar: bash scripts/maintenance/run-maintenance-test.sh
 set -uo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
@@ -10,7 +10,7 @@ ERROS=0
 publicar_progresso() { :; }
 log() { :; }
 
-declare -A SAIDAS   # SAIDAS[dataset]="código da 1ª passada, código da 2ª"
+declare -A SAIDAS   # SAIDAS[dataset]="códigos da 1ª, 2ª, ... passada"
 rodar_pipeline() {
   CHAMADAS+="$1 "
   local rcs
@@ -40,10 +40,13 @@ SAIDAS=([a]="0" [b]="0")
 caso "tudo certo roda uma vez" "a b" "a b||a b "
 SAIDAS=([a]="76 0" [b]="0")
 caso "incompleto é refeito e fecha" "a b" "b a||a b a "
-SAIDAS=([a]="124 124")
-caso "tempo esgotado duas vezes leva o motivo" "a" "|a(tempo-esgotado)|a a "
-SAIDAS=([a]="75 75" [b]="1 1")
-caso "FTP fora e erro se distinguem" "a b" "|a(ftp-indisponivel) b(erro-1)|a b a b "
+SAIDAS=([a]="124 76 0")
+caso "o que falta na segunda entra na terceira" "a" "a||a a a "
+SAIDAS=([a]="124 124 124 124")
+caso "tempo esgotado em todas leva o motivo" "a" "|a(tempo-esgotado)|a a a a "
+SAIDAS=([a]="75 75 75 75" [b]="1 1")
+caso "FTP fora insiste, erro do pipeline só repete uma vez" "a b" \
+  "|b(erro-1) a(ftp-indisponivel)|a b a b a a "
 MOTIVO_PULO="sem-controle"
 SAIDAS=([a]="90")
 caso "pulado não se repete" "a" "|a(sem-controle)|a "

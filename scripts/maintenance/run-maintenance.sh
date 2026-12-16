@@ -33,7 +33,8 @@ RODADOS=()
 # Teto da rodada inteira: 44h, abaixo das 48h em que o reaper derruba a VPS
 LIMITE_TOTAL_S="${LIMITE_TOTAL_S:-158400}"
 ESPERA_PASSADA_S="${ESPERA_PASSADA_S:-1800}"
-RC_NAO_REPETIR=90   # pulado por condição que a segunda passada não muda
+PASSADAS="${PASSADAS:-4}"
+RC_NAO_REPETIR=90   # pulado por condição que outra passada não muda
 MOTIVO_PULO=""
 
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
@@ -65,13 +66,24 @@ motivo_da_falha() {
   esac
 }
 
+# Falha passageira (fonte muda, arquivo que ficou para trás, tempo esgotado)
+# vale quantas passadas houver: cada uma retoma de onde a outra parou. Erro do
+# próprio pipeline ganha só uma segunda chance, porque tende a se repetir.
+vale_outra_passada() {
+  local rc="$1" passada="$2"
+  [ "$passada" -ge "$PASSADAS" ] && return 1
+  case "$rc" in
+    75|76|124|137) return 0 ;;
+    *) [ "$passada" -eq 1 ] ;;
+  esac
+}
+
 # Roda um pipeline com timeout e devolve o código de saída dele.
 # O timeout faz um pipeline travado (FTP preso, worker morto) virar falha
 # registrada em vez de rodada eterna; com os checkpoints, o custo de um kill é
 # só o lote em andamento.
 rodar_pipeline() {
   local ds="$1" restante="$2" teto=50400 n_boot
-  [ "$ds" = "sinasc" ] && teto=14400
   [ "$restante" -lt "$teto" ] && teto="$restante"
 
   # Guarda: um bootstrap desse módulo em VPS dedicada (launch-bootstrap-vps.sh,
@@ -166,11 +178,13 @@ if [ -z "$DATASETS" ]; then
   log "Nada a fazer — todos os datasets automatizados em sincronia."
 else
   # --- 3. Rodar pipelines -----------------------------------------------------
-  # Duas passadas: o que falhar na primeira roda de novo na mesma VPS, do ponto
-  # em que parou (os controles já têm o que foi persistido). Sem isso, um
-  # soluço do FTP na terça só era corrigido na segunda seguinte.
+  # Até PASSADAS passadas: o que falhar roda de novo na mesma VPS, do ponto em
+  # que parou (os controles já têm o que foi persistido). Sem isso, um soluço
+  # do FTP na terça só era corrigido na segunda seguinte. Eram duas; em
+  # 16/12/2026 o FTP ignorou conexões o dia todo e 12 arquivos do SINASC
+  # ficaram para trás também na segunda.
   FILA="$DATASETS"
-  for passada in 1 2; do
+  for passada in $(seq 1 "$PASSADAS"); do
     REFAZER=()
     for ds in $FILA; do
       RESTANTE=$(( LIMITE_TOTAL_S - ($(date -u +%s) - T_INICIO) ))
@@ -188,9 +202,9 @@ else
         log "--- $ds: OK ---"
       elif [ "$rc" -eq "$RC_NAO_REPETIR" ]; then
         FALHAS+=("$ds($MOTIVO_PULO)")
-      elif [ "$passada" -eq 1 ]; then
+      elif vale_outra_passada "$rc" "$passada"; then
         REFAZER+=("$ds")
-        log "--- $ds: FALHOU ($MOTIVO) — será refeito na segunda passada ---"
+        log "--- $ds: FALHOU ($MOTIVO) — será refeito na próxima passada ---"
       else
         FALHAS+=("$ds($MOTIVO)")
         log "--- $ds: FALHOU ($MOTIVO) ---"
@@ -199,7 +213,7 @@ else
     done
     [ "${#REFAZER[@]}" -eq 0 ] && break
     FILA="${REFAZER[*]}"
-    log "Segunda passada em ${ESPERA_PASSADA_S}s: $FILA"
+    log "Passada $((passada + 1)) de $PASSADAS em ${ESPERA_PASSADA_S}s: $FILA"
     sleep "$ESPERA_PASSADA_S"
   done
 
@@ -243,7 +257,11 @@ jq -n \
 
 rclone copyto /root/last-run.json "$R2_REMOTE/maintenance/last-run.json" \
   --s3-no-check-bucket
-publicar_progresso
+# Rodada limpa não republica progresso: isso regravaria os checkpoints que o
+# passo 4b acabou de apagar, e a rodada seguinte os restauraria por cima do
+# repo, desfazendo linhas apagadas à mão para forçar reprocessamento. O log
+# final sobe pelo cloud-init.
+[ "$STATUS" = "success" ] || publicar_progresso
 
 log "=== Concluído: status=$STATUS, duração=${T_TOTAL}s ==="
 [ "$STATUS" = "success" ]

@@ -1184,8 +1184,12 @@ próprio script.
   0: na mesma rodada o sih-rd deixou 20 arquivos para trás e constou como OK.
   Lote cujo upload ou manifesto falha sai do controle e é refeito; e uma
   leitura falha do manifesto aborta o lote, em vez de recomeçar o arquivo.
-- **Segunda passada:** o que falhar é refeito uma vez na mesma VPS, 30 min
-  depois, dentro do teto de 44 h. `failures` traz o motivo:
+- **Passadas:** o que falhar é refeito na mesma VPS, 30 min depois, dentro do
+  teto de 44 h: até 4 passadas (`PASSADAS`) quando a causa é passageira (75,
+  76 ou tempo esgotado) e 2 quando o próprio pipeline quebrou. Eram 2 para
+  tudo, e o SINASC tinha teto próprio de 4 h; em 16/dez/2026, com 183 arquivos
+  a buscar e o FTP ignorando conexões, ele estourou o teto na primeira e ainda
+  deixou arquivos para trás na segunda. `failures` traz o motivo:
   `ftp-indisponivel`, `incompleto`, `tempo-esgotado`, `erro-N`, `sem-tempo`.
 - **Vigilância diária (production-health.yml, 16/dez/2026):** a VPS se apaga
   ao terminar e não deixa run vermelho; por isso a falha do sih-sp só existia
@@ -1305,8 +1309,8 @@ node scripts/pipeline/sih-cubos/canal-state.mjs --out state     # o que está pu
 ---
 
 *Última atualização: 16/dez/2026 — §13 SINASC na pasta viva do FTP, sem teto de
-ano; §15 SIH pela listagem do FTP, saída 76, segunda
-passada e production-health.yml; 09/out/2026 — §15 conferência por partição (S2): o sync-check
+ano; §15 SIH pela listagem do FTP, saída 76, até 4
+passadas e production-health.yml; 09/out/2026 — §15 conferência por partição (S2): o sync-check
 grava `last_checked_at`/`check_method` em `sih/rd/manifest.json` com `If-Match`, o
 pipeline SIH grava `"md5"` ao reprocessar, o resumo 1.1.0 anuncia os campos;
 07/out/2026 — §15 maintenance.yml: a guarda de VPS ativa

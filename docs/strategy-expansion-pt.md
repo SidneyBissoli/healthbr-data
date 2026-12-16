@@ -874,7 +874,7 @@ acima nas fases 5 ou 6).
 | SI-PNI Dicionários | ✅ 5 | **1** | Publicado (R2 + HF); pendente Fase 6 (integração ao `healthbR`) |
 | Pacote R `healthbR` | — | **2** | Meta-pacote unificado (módulos `sipni`, `sim`, `sinasc`…); inclui lógica de denominadores sem módulo R2 próprio — ver decisão de 07/mar/2026 |
 | SIM | 1 | **3** | Recon concluído 07/mar/2026; primeiro módulo fora do SI-PNI (prefixo `sim/`) |
-| SINASC | ✅ 5 | **4** | Publicado (R2 + HF + sync); 783 arquivos, 85M registros; pendente Fase 6 (integração ao `healthbR`) |
+| SINASC | ✅ 5 | **4** | Publicado (R2 + HF + sync); 864 arquivos, 92M registros; pendente Fase 6 (integração ao `healthbR`) |
 | SIH | ✅ 5 | **5** | Publicado (R2 + HF + sync); RD 1992–2026, 11.011 arquivos, 415M registros, 16,1 GiB no R2; pendente Fase 6 (integração ao `healthbR`) |
 | SINAN | 0 | **6** | Horizonte, sem demanda explícita (prefixo `sinan/`) |
 | ~~SI-PNI Populações~~ | ❌ | — | Removido: denominadores via pacotes R existentes, sem R2 |

@@ -210,6 +210,8 @@ o `sih-br-mcp` faz em `src/cache.ts`). Quem lê por URL sem verificar (`arrow::r
 - 1994–95 **sem `NUMERODN`** desde 16/dez/2026: o DATASUS republicou os dois
   anos sem o número da declaração, e o canal acompanha a fonte. Os demais
   valores são idênticos (5.396.300 linhas conferidas, 27 UFs).
+- 1994–95: a raça/cor está em `RACCOR`, como a fonte escreve, e não em `RACACOR`.
+- Nenhum ano traz `NUMERODN`.
 - Só anos definitivos. O último ano é o último da fonte: ler o manifesto, não
   fixar um ano no código.
 - `contador`→`CONTADOR` unificado pelo pipeline **hoje**; decisão de 18/ago/2026:

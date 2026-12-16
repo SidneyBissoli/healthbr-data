@@ -20,9 +20,9 @@ vivos, internações) em 3 linhas de código R ou Python.
 | SI-PNI Agregados históricos (doses) | `sipni/agregados/doses/` | ~84M | 1994–2019 | ✅ Disponível |
 | SI-PNI Agregados históricos (cobertura) | `sipni/agregados/cobertura/` | ~2,8M | 1994–2019 | ✅ Disponível |
 | SI-PNI Dicionários oficiais (tabelas de referência) | `sipni/dicionarios/` | 6 tabelas | snapshot 2019 | ✅ Disponível |
-| SINASC Nascidos vivos (microdados) | `sinasc/` | ~85M | 1994–2022 | ✅ Disponível |
+| SINASC Nascidos vivos (microdados) | `sinasc/` | ~92M | 1994–2025 | ✅ Disponível |
 | SIH Internações hospitalares — AIH reduzida (RD, microdados) | `sih/rd/` | ~415M | 1992–presente | ✅ Disponível |
-| SIH Serviços profissionais — atos por internação (SP, microdados) | `sih/sp/` | ~1 bi+ (est.) | 1997–presente | 🔧 Em bootstrap |
+| SIH Serviços profissionais — atos por internação (SP, microdados) | `sih/sp/` | ~3,20 bi | 1997–presente | ✅ Disponível |
 | SIH Internações — cubos anuais (causas, séries mensais, ICSAP por município; derivados de `sih/rd/` pela [pipeline `sih-cubos`](scripts/pipeline/sih-cubos/) deste repositório, reconstruídos toda semana quando o espelho muda; consumidos pelo [sih-br-mcp](https://github.com/SidneyBissoli/sih-br-mcp)) | `sih/cubos/` | 34 anos, ~1,5 GB | 1992–2025 | ✅ Disponível |
 
 Os datasets que recebem dados novos do Ministério (SI-PNI rotina, SI-PNI
@@ -121,7 +121,7 @@ Pesquisadores (R, Python, ou qualquer ferramenta compatível com Parquet)
 - ✅ Agregados históricos — doses aplicadas (SI-PNI), 1994–2019 — 84M+ registros
 - ✅ Agregados históricos — cobertura vacinal (SI-PNI), 1994–2019 — 2,8M+ registros
 - ✅ Dicionários oficiais do SI-PNI (tabelas de referência)
-- ✅ Microdados de nascidos vivos (SINASC), 1994–2022 — 85M+ registros
+- ✅ Microdados de nascidos vivos (SINASC), 1994–2025 — 92M+ registros
 - ✅ Microdados de internações hospitalares (SIH, AIH reduzida), 1992–presente — 415M+ registros
 - ✅ Manutenção automatizada (verificação semanal + VPS sob demanda)
 - 📋 Pacote R `healthbR` para acesso integrado

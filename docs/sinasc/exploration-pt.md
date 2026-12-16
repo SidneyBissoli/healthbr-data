@@ -300,7 +300,7 @@ Conforme `strategy-expansion-pt.md`, seção 3, para avançar à Fase 3 (Decisã
 | `DATA_NASC` | `DTNASC` | Formato invertido: `YYYYMMDD` → `DDMMYYYY` |
 | `SEXO` | `SEXO` | |
 | `PESO` | `PESO` | |
-| `RACACOR` | `RACACOR` | |
+| `RACCOR` | — | Grafia da fonte; o rename previsto para `RACACOR` nunca ocorreu (ver nota) |
 | `APGAR1` | `APGAR1` | |
 | `APGAR5` | `APGAR5` | |
 | `GESTACAO` | `GESTACAO` | |
@@ -326,8 +326,14 @@ Conforme `strategy-expansion-pt.md`, seção 3, para avançar à Fase 3 (Decisã
 | `CRS_OCOR` | Manter como coluna extra | Idem |
 | `ETNIA` | Descartar | Campo vestigial: 1 valor único (`100`), 99,99% NA; substituído por `RACACOR=5` (indígena) na era moderna |
 | `FIL_ABORT` | Descartar | 100% NA no arquivo de 1994 |
-| `NUMEXPORT` | Descartar | **Dado para controle interno** (textual no dicionário); 100% NA |
+| `NUM_EXPORT` | Publicado | **Dado para controle interno** (textual no dicionário); o descarte previsto procurava `NUMEXPORT` e não ocorreu (ver nota) |
 | `CRITICA` | Descartar | **Dado para controle interno** (textual no dicionário); 100% NA |
+
+> **Nota de 16/dez/2026.** Medido nos 54 Parquets publicados: a fonte grafa
+> `RACCOR` e `NUM_EXPORT`, e assim estão no canal. `RACCOR` está preenchida em
+> 560 de 5.396.300 registros; `NUM_EXPORT`, em 299.872. `CODIGO` (o número da
+> declaração, antes publicado como `NUMERODN`) saiu da fonte e do canal; no
+> lugar há `CONTADOR`.
 
 ---
 

@@ -346,9 +346,9 @@ e referenciado nos dataset cards:
 - Dicionários de dados do SI-PNI (IMUNO, DOSE, FXET, ANO, MES, IMUNOCOB)
   - 6 Parquets + 18 arquivos originais (.cnv/.dbf)
   - HF: `SidneyBissoli/sipni-dicionarios`
-- Microdados de nascidos vivos (SINASC), 1994–2022
-  - 85M+ registros em Parquet particionado (ano/uf)
-  - 783 arquivos .dbc (FTP DATASUS), 12 schemas históricos
+- Microdados de nascidos vivos (SINASC), 1994–2025
+  - 92M+ registros em Parquet particionado (ano/uf)
+  - 864 arquivos .dbc (FTP DATASUS), 17 conjuntos de colunas
   - HF: `SidneyBissoli/sinasc`
 - Microdados de internações hospitalares (SIH — AIH Reduzida), 1992–2026
   - 415M+ registros em Parquet particionado (ano/mes/uf)

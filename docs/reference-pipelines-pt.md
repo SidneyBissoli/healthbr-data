@@ -791,6 +791,20 @@ Pesquisadores (pacote R healthbR)
 | Script | `scripts/pipeline/sinasc-pipeline-r.R` |
 | Controle | `data/controle_versao_sinasc.csv` |
 
+### Estado atual (16 de dezembro de 2026)
+
+| Métrica | Valor |
+|---------|-------|
+| Série | 1994–2025 (32 anos) |
+| Arquivos | **864** (27 UFs × 32 anos, sem lacunas) |
+| Total de registros | **92.418.693** (linhas lidas nos Parquets publicados) |
+| Conjuntos de colunas distintos | 17, de 20 a 61 colunas |
+| Volume | 3,56 GB em .dbc; 1,95 GiB em Parquet |
+
+Os 60 "indisponíveis" do bootstrap não eram lacunas da fonte: a conta dele
+somava cópias com nome curto em `ANT/DNRES/` (55) e arquivos `DNBR`/`DNEX`
+em `NOV/DNRES/` (5). Os 783 já eram as 27 UFs em todos os 29 anos.
+
 ### Diferenças em relação aos pipelines anteriores
 
 | Aspecto | SI-PNI Agregados (.dbf) | SINASC (.dbc) |
@@ -847,6 +861,12 @@ republicou os dois anos em `1994_1995/Dados/DNRES/` sem `CODIGO`, o número da
 declaração de nascido vivo, que o pipeline publicava como `NUMERODN`; no lugar
 há um `contador`. Publicamos o que o Ministério publica hoje, e a coluna saiu
 desses dois anos. `ANT/DNRES/` ainda traz o número: não voltar a ler dela.
+
+**`RACCOR` e `NUM_EXPORT` em 1994–1995 (achado de 16/dez/2026):** a fonte
+escreve assim nas duas pastas, mas o mapeamento procurava `RACACOR` e
+`NUMEXPORT`. Por isso, desde o bootstrap, a raça/cor desses dois anos está
+publicada como `RACCOR` (preenchida em 560 de 5.396.300 registros), e
+`NUM_EXPORT` não foi descartada (preenchida em 299.872).
 
 **Preliminares:** `PRELIM/DNRES/` (hoje só 2026) não é lido.
 
@@ -1308,7 +1328,7 @@ node scripts/pipeline/sih-cubos/canal-state.mjs --out state     # o que está pu
 
 ---
 
-*Última atualização: 16/dez/2026 — §13 SINASC na pasta viva do FTP, sem teto de
+*Última atualização: 16/dez/2026 — §13 SINASC 1994–2025 completo, na pasta viva do FTP, sem teto de
 ano; §15 SIH pela listagem do FTP, saída 76, até 4
 passadas e production-health.yml; 09/out/2026 — §15 conferência por partição (S2): o sync-check
 grava `last_checked_at`/`check_method` em `sih/rd/manifest.json` com `If-Match`, o

@@ -278,7 +278,7 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
 | Dataset | Period | Records | Link |
 |---------|--------|---------|------|
 | SIH RD (hospital admissions) | 1992–present | 415M+ | [sih-rd](https://huggingface.co/datasets/SidneyBissoli/sih-rd) |
-| SINASC (live births) | 1994–2022 | 85M+ | [sinasc](https://huggingface.co/datasets/SidneyBissoli/sinasc) |
+| SINASC (live births) | 1994–2025 | 92M+ | [sinasc](https://huggingface.co/datasets/SidneyBissoli/sinasc) |
 | SI-PNI Microdados (vaccination) | 2020–present | 736M+ | [sipni-microdados](https://huggingface.co/datasets/SidneyBissoli/sipni-microdados) |
 | SI-PNI COVID (vaccination) | 2021–present | 608M+ | [sipni-covid](https://huggingface.co/datasets/SidneyBissoli/sipni-covid) |
 | SI-PNI Agregados — Doses | 1994–2019 | 84M+ | [sipni-agregados-doses](https://huggingface.co/datasets/SidneyBissoli/sipni-agregados-doses) |

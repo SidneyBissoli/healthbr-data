@@ -56,14 +56,34 @@ STATUS_LABEL = {
     "check_failed": "Check failed",
 }
 
-DATASET_LABELS = {
-    "sipni-microdados": "SI-PNI Microdata (2020+)",
+DATASET_NAMES = {
+    "sipni-microdados": "SI-PNI Microdata",
     "sipni-covid": "SI-PNI COVID",
-    "sipni-agregados-doses": "SI-PNI Aggregated \u2014 Doses (1994\u20132019)",
-    "sipni-agregados-cobertura": "SI-PNI Aggregated \u2014 Coverage (1994\u20132019)",
-    "sinasc": "SINASC \u2014 Live Births (1994\u20132025)",
-    "sih-rd": "SIH RD \u2014 Hospital Admissions (1992\u20132026)",
-    "sih-sp": "SIH SP \u2014 Professional Services (1997\u20132026)",
+    "sipni-agregados-doses": "SI-PNI Aggregated \u2014 Doses",
+    "sipni-agregados-cobertura": "SI-PNI Aggregated \u2014 Coverage",
+    "sinasc": "SINASC \u2014 Live Births",
+    "sih-rd": "SIH RD \u2014 Hospital Admissions",
+    "sih-sp": "SIH SP \u2014 Professional Services",
+}
+
+
+def with_period(name: str, dataset: dict) -> str:
+    """Append the published period, read from the partitions themselves.
+
+    Partition ids start with the year ("1994-AC", "2008-01-AC"); the COVID ones
+    are states ("AC") and get no period.
+    """
+    years = {
+        int(d["partition"][:4])
+        for d in dataset.get("details", [])
+        if d["partition"][:4].isdigit() and (d.get("redistribution") or {}).get("exists")
+    }
+    return f"{name} ({min(years)}\u2013{max(years)})" if years else name
+
+
+DATASET_LABELS = {
+    key: with_period(name, data.get("datasets", {}).get(key, {}))
+    for key, name in DATASET_NAMES.items()
 }
 
 

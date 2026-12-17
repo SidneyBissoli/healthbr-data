@@ -64,7 +64,7 @@ DATASET_LABELS = {
     "sipni-covid": "SI-PNI COVID",
     "sipni-agregados-doses": "SI-PNI Aggregated \u2014 Doses (1994\u20132019)",
     "sipni-agregados-cobertura": "SI-PNI Aggregated \u2014 Coverage (1994\u20132019)",
-    "sinasc": "SINASC \u2014 Live Births (1994\u20132025)",
+    "sinasc": "SINASC \u2014 Live Births",
 }
 
 

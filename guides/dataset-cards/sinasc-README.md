@@ -175,12 +175,12 @@ vary between states within the same year:
 | 2011 | 56 | |
 | 2012 | 56 | Same number of columns as 2011, different set |
 | 2013 | 60 | |
-| 2014–2025 | 61 | |
+| 2014–present | 61 | |
 
 Columns not present in a given era are absent from that partition's Parquet
 file. Use `unify_schemas = TRUE` (Arrow) to read several years together.
 
-## Schema (modern era, 2014–2025)
+## Schema (modern era, since 2014)
 
 Key variables in the most recent schema (61 columns):
 

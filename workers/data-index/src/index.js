@@ -7,9 +7,10 @@
  * (a raiz exata, ver wrangler.jsonc); todo outro caminho continua indo ao R2
  * sem passar por aqui, e a Cache Rule do domínio segue valendo.
  *
- * A página é estática exceto pelo bloco dos cubos do SIH, lido do próprio
- * `sih/cubos/manifest.json` no bucket (binding BUCKET) a cada pedido — a
- * resposta sai com Cache-Control de 5 minutos, o mesmo TTL do manifesto.
+ * Nenhum ano final é escrito aqui: o do SINASC sai das pastas `ano=AAAA/` do
+ * bucket (binding BUCKET) e o dos cubos do SIH, de `sih/cubos/manifest.json`,
+ * lidos a cada pedido. A resposta sai com Cache-Control de 5 minutos, o mesmo
+ * TTL do manifesto.
  *
  * Deploy: `npx wrangler deploy` nesta pasta (ou pela API, ver README.md).
  */
@@ -19,10 +20,10 @@ const DATASETS = [
   ["SI-PNI — vacinação COVID-19 (microdados)", "sipni/covid/microdados/", "2021–presente", "sipni/manifest.json"],
   ["SI-PNI — agregados históricos (doses e cobertura)", "sipni/agregados/", "1994–2019", "sipni/manifest.json"],
   ["SI-PNI — dicionários oficiais", "sipni/dicionarios/", "2019", "sipni/manifest.json"],
-  ["SINASC — nascidos vivos (microdados)", "sinasc/", "1994–2025", "sinasc/manifest.json"],
+  ["SINASC — nascidos vivos (microdados)", "sinasc/", "1994–presente", "sinasc/manifest.json"],
   ["SIH — internações, AIH reduzida (RD, microdados)", "sih/rd/", "1992–presente", "sih/rd/manifest.json"],
   ["SIH — serviços profissionais por internação (SP, microdados)", "sih/sp/", "1997–presente", "sih/sp/manifest.json"],
-  ["SIH — cubos anuais (causas, séries mensais, ICSAP por município)", "sih/cubos/", "1992–2025", "sih/cubos/manifest.json"],
+  ["SIH — cubos anuais (causas, séries mensais, ICSAP por município)", "sih/cubos/", "1992–presente", "sih/cubos/manifest.json"],
 ];
 
 const GITHUB = "https://github.com/SidneyBissoli/healthbr-data";
@@ -36,13 +37,26 @@ function mb(bytes) {
   return (bytes / 1048576).toLocaleString("pt-BR", { maximumFractionDigits: 0 });
 }
 
+/** "1994–2025" a partir das pastas `ano=AAAA/`; null se a listagem falhar. */
+async function periodFromFolders(env, prefix) {
+  try {
+    const { delimitedPrefixes } = await env.BUCKET.list({ prefix: `${prefix}ano=`, delimiter: "/" });
+    const years = delimitedPrefixes.map((p) => Number(p.slice(prefix.length + 4, -1))).filter(Number.isInteger);
+    return years.length ? `${Math.min(...years)}–${Math.max(...years)}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Bloco dos cubos e o período deles (null se o manifesto não puder ser lido). */
 async function cubesBlock(env, origin) {
+  const semPeriodo = (html) => ({ html, period: null });
   try {
     const obj = await env.BUCKET.get("sih/cubos/manifest.json");
-    if (!obj) return "<p>Manifesto dos cubos indisponível no momento.</p>";
+    if (!obj) return semPeriodo("<p>Manifesto dos cubos indisponível no momento.</p>");
     const m = await obj.json();
     const years = Object.keys(m.years ?? {}).map(Number).sort((a, b) => a - b);
-    if (years.length === 0) return "<p>Nenhum cubo publicado.</p>";
+    if (years.length === 0) return semPeriodo("<p>Nenhum cubo publicado.</p>");
     let bytes = 0;
     let records = 0;
     const builders = new Set();
@@ -54,7 +68,7 @@ async function cubesBlock(env, origin) {
     }
     const first = years[0];
     const last = years[years.length - 1];
-    return (
+    const html =
       `<p><strong>${years.length} anos</strong> (${first}–${last}), ` +
       `${records.toLocaleString("pt-BR")} internações, ${mb(bytes)} MB em ${years.length * 4} arquivos; ` +
       `manifesto gerado em ${esc(m.generated_at ?? "?")}; builder ${esc([...builders].sort().join(", "))}.</p>` +
@@ -63,17 +77,18 @@ async function cubesBlock(env, origin) {
       `com SHA-256 e tamanho em <a href="${origin}/sih/cubos/manifest.json">sih/cubos/manifest.json</a>. ` +
       `Eras: 1992–1997 em CID-9 decodificada (UF do arquivo, valor nominal na moeda da época, ICSAP por lista derivada); ` +
       `raça/cor só de 2008. % ICSAP no universo do pacote csapAIH (coluna <code>exclusion</code>). ` +
-      `Ficha completa: <a href="${CARDS}/sih-cubos-README.md">sih-cubos-README.md</a>.</p>`
-    );
+      `Ficha completa: <a href="${CARDS}/sih-cubos-README.md">sih-cubos-README.md</a>.</p>`;
+    return { html, period: `${first}–${last}` };
   } catch (e) {
-    return `<p>Manifesto dos cubos não pôde ser lido (${esc(e instanceof Error ? e.message : String(e))}).</p>`;
+    return semPeriodo(`<p>Manifesto dos cubos não pôde ser lido (${esc(e instanceof Error ? e.message : String(e))}).</p>`);
   }
 }
 
-function page(origin, cubes) {
+/** `periods`: prefixo → período lido do bucket; null cai no texto da tabela. */
+function page(origin, cubes, periods) {
   const rows = DATASETS.map(
     ([name, prefix, period, manifest]) =>
-      `<tr><td>${esc(name)}</td><td><code>${esc(prefix)}</code></td><td>${esc(period)}</td>` +
+      `<tr><td>${esc(name)}</td><td><code>${esc(prefix)}</code></td><td>${esc(periods[prefix] ?? period)}</td>` +
       `<td>${manifest ? `<a href="${origin}/${manifest}">manifest.json</a>` : `<a href="${CARDS}">ficha</a>`}</td></tr>`,
   ).join("\n");
   return `<!doctype html>
@@ -82,7 +97,7 @@ function page(origin, cubes) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>healthbr-data — dados públicos de saúde do Brasil em Parquet</title>
-<meta name="description" content="Redistribuição aberta (CC-BY-4.0) de bases do DATASUS/Ministério da Saúde em Apache Parquet: SIH, SINASC, SI-PNI e cubos anuais de internações (1992–2025).">
+<meta name="description" content="Redistribuição aberta (CC-BY-4.0) de bases do DATASUS/Ministério da Saúde em Apache Parquet: SIH, SINASC, SI-PNI e cubos anuais de internações (${esc(periods["sih/cubos/"] ?? "desde 1992")}).">
 <link rel="canonical" href="${origin}/">
 <style>
   :root { color-scheme: light dark; --fg: #1a1a1a; --bg: #fff; --muted: #555; --line: #ddd; --link: #0b57d0; }
@@ -138,7 +153,8 @@ export default {
       return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
     const origin = url.origin;
-    const html = page(origin, await cubesBlock(env, origin));
+    const [cubes, sinasc] = await Promise.all([cubesBlock(env, origin), periodFromFolders(env, "sinasc/")]);
+    const html = page(origin, cubes.html, { "sinasc/": sinasc, "sih/cubos/": cubes.period });
     return new Response(html, {
       headers: {
         "content-type": "text/html; charset=utf-8",

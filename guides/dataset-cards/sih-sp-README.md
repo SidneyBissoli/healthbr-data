@@ -168,19 +168,20 @@ s3://healthbr-data/sih/
 
 ## Historical schemas
 
-The SP file changed far less than the RD file. Three schemas:
+The SP file changed far less than the RD file. Four schemas:
 
 | Period | Columns | Key characteristics |
 |--------|:-------:|---------------------|
 | Jul/1997–~2005 | 16 | Hospital identified by CGC (`SP_CGCHOSP`); `SP_PTSP_NF` combined; no professional identification, no ICD |
 | ~2006–2007 | 18 | `SP_GESTOR` + `SP_CNES` replace the CGC; `SP_PTSP` / `SP_NF` split |
-| 2008–2026 | 36 | **FTP era change.** +professional (`SP_PF_CBO`, `SP_PF_DOC`, `SP_PJ_DOC`), +ICD (`SP_CIDPRI`, `SP_CIDSEC`), +complexity/financing (`SP_COMPLEX`, `SP_FINANC`, `SP_CO_FAEC`), +`SEQUENCIA`/`REMESSA`, +`SP_M_HOSP`/`SP_M_PAC` (municipalities), +`SP_QT_PROC`, `SP_U_AIH`; SIGTAP 10-digit codes |
+| 2008–Feb/2025 | 36 | **FTP era change.** +professional (`SP_PF_CBO`, `SP_PF_DOC`, `SP_PJ_DOC`), +ICD (`SP_CIDPRI`, `SP_CIDSEC`), +complexity/financing (`SP_COMPLEX`, `SP_FINANC`, `SP_CO_FAEC`), +`SEQUENCIA`/`REMESSA`, +`SP_M_HOSP`/`SP_M_PAC` (municipalities), +`SP_QT_PROC`, `SP_U_AIH`; SIGTAP 10-digit codes |
+| Mar/2025–present | 37 | +`FONTE_ORC` |
 
 Columns not present in a given era are absent from that partition's Parquet
 file. Use `open_dataset(unify_schemas = TRUE)` in Arrow to query across eras
 (missing columns filled with `null`).
 
-## Schema (modern era, 2008–2026, 36 columns)
+## Schema (modern era, 37 columns since March 2025)
 
 | Variable | Description |
 |----------|-------------|

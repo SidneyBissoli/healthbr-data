@@ -19,7 +19,7 @@ const DATASETS = [
   ["SI-PNI — vacinação COVID-19 (microdados)", "sipni/covid/microdados/", "2021–presente", "sipni/manifest.json"],
   ["SI-PNI — agregados históricos (doses e cobertura)", "sipni/agregados/", "1994–2019", "sipni/manifest.json"],
   ["SI-PNI — dicionários oficiais", "sipni/dicionarios/", "2019", "sipni/manifest.json"],
-  ["SINASC — nascidos vivos (microdados)", "sinasc/", "1994–2022", "sinasc/manifest.json"],
+  ["SINASC — nascidos vivos (microdados)", "sinasc/", "1994–2025", "sinasc/manifest.json"],
   ["SIH — internações, AIH reduzida (RD, microdados)", "sih/rd/", "1992–presente", "sih/rd/manifest.json"],
   ["SIH — serviços profissionais por internação (SP, microdados)", "sih/sp/", "1997–presente", "sih/sp/manifest.json"],
   ["SIH — cubos anuais (causas, séries mensais, ICSAP por município)", "sih/cubos/", "1992–2025", "sih/cubos/manifest.json"],

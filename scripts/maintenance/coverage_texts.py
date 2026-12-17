@@ -15,8 +15,9 @@ Achar outro número é PROBLEMA (exit 1 em --check e --strict): alguém reescrev
 a frase, e ela deixaria de ser atualizada em silêncio. Também é problema o
 arquivo mais novo da fonte ter um número de colunas que a ficha não descreve.
 
-Quem cobra: production-health.yml, todo dia, com --strict. Vermelho ali = rodar
-sem argumentos, publicar as fichas mudadas (publish-cards.py) e commitar. O painel (hf-space) e a página-índice (workers/data-index)
+Quem roda: coverage-texts.yml, depois do sync-check e do rebuild dos cubos; ele
+publica as fichas mudadas e commita. Quem cobra: production-health.yml, todo dia,
+com --strict. O painel (hf-space) e a página-índice (workers/data-index)
 não passam por aqui: calculam o período na hora.
 """
 

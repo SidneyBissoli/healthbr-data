@@ -1,0 +1,84 @@
+name: Coverage texts
+
+# Período e totais das fichas e dos READMEs saem dos CSVs de controle, e este
+# workflow os mantém em dia sem ninguém: escreve, publica as fichas mudadas (HF
+# e R2) e grava no repositório. Autorizado pelo dono em 16/12/2026.
+# Roda depois dos dois workflows que seguem os CSVs. O commit daqui usa o
+# GITHUB_TOKEN e por isso não dispara mais nada.
+# Regras dos textos: scripts/maintenance/coverage_texts.py.
+
+on:
+  workflow_run:
+    workflows: ["Weekly Sync Check", "Rebuild SIH cubes"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      cards:
+        description: "Fichas a republicar mesmo sem mudança (ex.: sinasc sih-rd)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: coverage-texts
+
+jobs:
+  texts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # O branch, não o commit do evento: o CSV que interessa é o mais novo.
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+      - run: python3 scripts/maintenance/coverage_texts_test.py
+
+      - name: Atualizar os textos
+        id: texts
+        env:
+          PEDIDAS: ${{ inputs.cards }}
+        run: |
+          python3 scripts/maintenance/coverage_texts.py
+          MUDADAS=$(git diff --name-only -- guides/dataset-cards | sed -E 's#.*/(.*)-README\.md#\1#')
+          CARDS=$(printf '%s\n' $PEDIDAS $MUDADAS | sort -u | xargs)
+          echo "cards=$CARDS" >> "$GITHUB_OUTPUT"
+          echo "fichas a publicar: ${CARDS:-nenhuma}"
+
+      - uses: astral-sh/setup-uv@v7
+        if: steps.texts.outputs.cards != ''
+
+      # Publicar ANTES do commit: se a publicação falhar, o repositório segue
+      # atrasado, a verificação diária acusa e a próxima rodada tenta de novo.
+      - name: Publicar as fichas (HF + R2)
+        if: steps.texts.outputs.cards != ''
+        env:
+          CARDS: ${{ steps.texts.outputs.cards }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq rclone
+          # CARDS sem aspas: um id por argumento (id desconhecido é recusado)
+          uv run --no-project --with huggingface_hub python scripts/maintenance/publish-cards.py $CARDS
+
+      - name: Gravar no repositório
+        run: |
+          git diff --quiet && { echo "nada mudou"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "docs: período e totais das fichas e dos READMEs, tirados dos CSVs de controle"
+          for tentativa in 1 2 3; do
+            git pull -q --rebase origin master && git push origin HEAD:master && exit 0
+            sleep 5
+          done
+          exit 1
+
+      # Por último, para o que deu certo já estar publicado quando algo reprovar.
+      - name: Conferir
+        run: python3 scripts/maintenance/coverage_texts.py --strict

@@ -36,7 +36,7 @@ analytical access. Each row represents one administered dose.
 | **Temporal coverage** | January 2020 – present (monthly updates) |
 | **Geographic coverage** | All 5,570 Brazilian municipalities |
 | **Granularity** | Individual record (one row per administered dose) |
-| **Volume** | 736M+ records |
+| **Volume** | 1.47B+ records, COVID-19 doses included (see Known limitations) |
 | **Format** | Apache Parquet, partitioned by `ano/mes/uf` |
 | **Data types** | All fields stored as `string` (preserves leading zeros) |
 | **Update frequency** | Monthly |
@@ -57,7 +57,7 @@ uma dose aplicada.
 | **Cobertura temporal** | Janeiro/2020 – presente (atualização mensal) |
 | **Cobertura geográfica** | Todos os 5.570 municípios brasileiros |
 | **Granularidade** | Registro individual (uma linha por dose aplicada) |
-| **Volume** | 736M+ registros |
+| **Volume** | 1,47 bi+ registros, incluídas doses de COVID-19: não somar com `sipni-covid`, que traz as mesmas doses |
 | **Formato** | Apache Parquet, particionado por `ano/mes/uf` |
 | **Atualização** | Mensal |
 
@@ -216,8 +216,15 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
    datasets: `sipni-agregados-doses` and `sipni-agregados-cobertura`.
 5. **Lag.** The Ministry may take weeks to publish a given month's data.
    The pipeline runs monthly and reflects what is available at the source.
-6. **Does not include COVID-19.** COVID vaccination data is in a separate
-   dataset: `sipni-covid`.
+6. **Includes COVID-19 doses since the 2026 republication.** In 2026 the
+   Ministry republished the monthly files, and those from 2021 onward now also carry COVID-19 doses, which used to come only in the separate
+   COVID source. **Do not add this dataset to `sipni-covid`: the same doses would
+   be counted twice.** In the four state-months we compared (2021–2023), over 99%
+   of the COVID-19 doses here have the same `co_documento` in `sipni-covid`. For
+   routine vaccination only, drop the COVID-19 vaccines by `sg_imunobiologico`.
+7. **May 2025 shrank at the source.** The file republished on 2026-08-15 has 5.9
+   million records; the previous version had about 31 million. We publish what
+   the Ministry serves.
 
 ## Citation
 

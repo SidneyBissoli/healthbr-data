@@ -216,7 +216,9 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
 4. **Invalid dates.** Records with vaccination dates outside 2021–present
    exist in the source data and are preserved in `ano=_invalid/`.
 5. **Does not include routine vaccination.** Routine (non-COVID) vaccination
-   data is in a separate dataset: `sipni-microdados`.
+   data is in a separate dataset: `sipni-microdados`. Since the 2026
+   republication that dataset also carries the COVID-19 doses: do not add the
+   two, or the same doses are counted twice.
 
 ## Citation
 

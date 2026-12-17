@@ -33,6 +33,8 @@ UFS = 27
 
 # Colunas do layout em vigor, como a ficha o descreve. Mudou na fonte: descrever
 # o layout novo na ficha e trocar o número aqui.
+BASES = ("sinasc", "sih_rd", "sih_sp", "sih_cubos", "microdata", "sipni_agregados_doses")
+
 COLUNAS_ATUAIS = {"sinasc": 61, "sih_rd": 114, "sih_sp": 37}
 
 
@@ -63,6 +65,59 @@ def en(n):
 
 def pt(n):
     return en(n).replace(",", ".")
+
+
+def curto(n, pt_br=False):
+    """1.47B / 1,47 bi / 434M, sempre para baixo: o texto diz "mais de"."""
+    if n < 10**9:
+        return f"{n // 10**6}M"
+    centesimos = n // 10**7
+    inteiro, resto = divmod(centesimos, 100)
+    return f"{inteiro},{resto:02d} bi" if pt_br else f"{inteiro}.{resto:02d}B"
+
+
+# Um total curto no texto: 92M, 3,199M, 1.47B, 1,47 bi
+TOTAL = r"\b\d[\d.,]*(M| bi|B)\b"
+
+
+def regras_de_totais(m):
+    """Totais arredondados, nas fichas próprias, nos READMEs e nas tabelas cruzadas."""
+    saida = []
+
+    def total(arq, linha, vezes, chave, pt_br=False, arquivos=None):
+        trocas = [(TOTAL, curto(m[chave]["registros"], pt_br))]
+        if arquivos:
+            n = m[chave]["arquivos"]
+            trocas.append((rf"\([\d.,]+ (?={arquivos})", f"({pt(n) if pt_br else en(n)} "))
+        saida.append((arq, linha, vezes, trocas))
+
+    for chave, ficha, ext in (
+        ("microdata", "sipni-microdados", None),
+        ("sipni_agregados_doses", "sipni-agregados-doses", r"\.dbf"),
+        ("sih_rd", "sih-rd", r"\.dbc"),
+        ("sih_sp", "sih-sp", r"\.dbc"),
+    ):
+        arq = f"{CARDS}/{ficha}-README.md"
+        total(arq, r"^\| \*\*Volume\*\* \| .*records", 1, chave, False, ext)
+        total(arq, r"^\| \*\*Volume\*\* \| .*registros", 1, chave, True, ext and "arquivos")
+
+    for leia, pt_br in (("README.md", False), ("README.pt.md", True)):
+        total(leia, r"\| `sipni/microdados/` \||^- ✅ .*\(SI-PNI\), 2020–", 2, "microdata", pt_br)
+        total(leia, r"\| `sipni/agregados/doses/` \||^- ✅ .*dos(es|es aplicadas) \(SI-PNI\), 1994–", 2,
+              "sipni_agregados_doses", pt_br)
+        total(leia, r"\| `sih/rd/` \||^- ✅ .*\(SIH, AIH reduzida\)", 2, "sih_rd", pt_br)
+        total(leia, r"\| `sih/sp/` \|", 1, "sih_sp", pt_br)
+
+    for ficha in ("sinasc", "sih-rd", "sih-sp"):
+        arq = f"{CARDS}/{ficha}-README.md"
+        total(arq, r"^\| SI-PNI Microdados ", 1, "microdata")
+        total(arq, r"^\| SI-PNI Agregados — Doses ", 1, "sipni_agregados_doses")
+    total(f"{CARDS}/sih-rd-README.md", r"^\| SIH SP ", 1, "sih_sp")
+    total(f"{CARDS}/sih-sp-README.md", r"^\| SIH RD ", 1, "sih_rd")
+    dic = "guides/dataset-card-sipni-dicionarios.md"
+    total(dic, r"^\| SI-PNI Routine Vaccination ", 1, "microdata")
+    total(dic, r"^\| SI-PNI Aggregated Doses ", 1, "sipni_agregados_doses")
+    return saida
 
 
 def regras(m):
@@ -127,7 +182,7 @@ def regras(m):
         ]
     for ficha in ("sih-rd", "sih-sp"):
         saida.append((f"{CARDS}/{ficha}-README.md", r"^\| SINASC ", 1, [periodo(s), milhoes]))
-    return saida
+    return saida + regras_de_totais(m)
 
 
 def aplicar(texto, padrao, esperado, trocas):
@@ -172,10 +227,10 @@ def main():
     modo.add_argument("--strict", action="store_true", help="não grava; reprova também texto atrasado")
     a = ap.parse_args()
 
-    controles = {k: ler_controle(k) for k in ("sinasc", "sih_rd", "sih_sp", "sih_cubos")}
+    controles = {k: ler_controle(k) for k in BASES}
     m = {k: medir(v, "cube_year" if k == "sih_cubos" else "ano") for k, v in controles.items()}
     for k, v in m.items():
-        print(f"{k}: {v['de']}–{v['ate']}, {v['anos']} anos")
+        print(f"{k}: {v['de']}–{v['ate']}, {v['anos']} anos, {pt(v['registros'])} registros")
 
     problemas = conferir_dados(controles, m)
     antes, depois = {}, {}

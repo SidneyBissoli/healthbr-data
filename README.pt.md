@@ -15,14 +15,14 @@ vivos, internações) em 3 linhas de código R ou Python.
 
 | Dataset | Prefixo no R2 | Registros | Período | Status |
 |---------|---------------|-----------|---------|--------|
-| SI-PNI Vacinação de rotina (microdados) | `sipni/microdados/` | ~736M | 2020–presente | ✅ Disponível |
+| SI-PNI Vacinação de rotina (microdados; de 2021 em diante traz também as doses de COVID-19, então não some com a base de COVID) | `sipni/microdados/` | ~1,47 bi | 2020–presente | ✅ Disponível |
 | SI-PNI Vacinação COVID (microdados) | `sipni/covid/microdados/` | ~608M | 2021–presente | ✅ Disponível |
-| SI-PNI Agregados históricos (doses) | `sipni/agregados/doses/` | ~84M | 1994–2019 | ✅ Disponível |
+| SI-PNI Agregados históricos (doses) | `sipni/agregados/doses/` | ~93M | 1994–2019 | ✅ Disponível |
 | SI-PNI Agregados históricos (cobertura) | `sipni/agregados/cobertura/` | ~2,8M | 1994–2019 | ✅ Disponível |
 | SI-PNI Dicionários oficiais (tabelas de referência) | `sipni/dicionarios/` | 6 tabelas | snapshot 2019 | ✅ Disponível |
 | SINASC Nascidos vivos (microdados) | `sinasc/` | ~92M | 1994–2025 | ✅ Disponível |
-| SIH Internações hospitalares — AIH reduzida (RD, microdados) | `sih/rd/` | ~415M | 1992–presente | ✅ Disponível |
-| SIH Serviços profissionais — atos por internação (SP, microdados) | `sih/sp/` | ~3,20 bi | 1997–presente | ✅ Disponível |
+| SIH Internações hospitalares — AIH reduzida (RD, microdados) | `sih/rd/` | ~434M | 1992–presente | ✅ Disponível |
+| SIH Serviços profissionais — atos por internação (SP, microdados) | `sih/sp/` | ~3,27 bi | 1997–presente | ✅ Disponível |
 | SIH Internações — cubos anuais (causas, séries mensais, ICSAP por município; derivados de `sih/rd/` pela [pipeline `sih-cubos`](scripts/pipeline/sih-cubos/) deste repositório, reconstruídos toda semana quando o espelho muda; consumidos pelo [sih-br-mcp](https://github.com/SidneyBissoli/sih-br-mcp)) | `sih/cubos/` | 34 anos, ~1,5 GB | 1992–2025 | ✅ Disponível |
 
 Os datasets que recebem dados novos do Ministério (SI-PNI rotina, SI-PNI
@@ -116,13 +116,13 @@ Pesquisadores (R, Python, ou qualquer ferramenta compatível com Parquet)
 
 ## Roadmap
 
-- ✅ Microdados de vacinação de rotina (SI-PNI), 2020–presente — 736M+ registros
+- ✅ Microdados de vacinação de rotina (SI-PNI), 2020–presente — 1,47 bi+ registros
 - ✅ Microdados de vacinação COVID (SI-PNI COVID), 2021–presente — 608M+ registros
-- ✅ Agregados históricos — doses aplicadas (SI-PNI), 1994–2019 — 84M+ registros
+- ✅ Agregados históricos — doses aplicadas (SI-PNI), 1994–2019 — 93M+ registros
 - ✅ Agregados históricos — cobertura vacinal (SI-PNI), 1994–2019 — 2,8M+ registros
 - ✅ Dicionários oficiais do SI-PNI (tabelas de referência)
 - ✅ Microdados de nascidos vivos (SINASC), 1994–2025 — 92M+ registros
-- ✅ Microdados de internações hospitalares (SIH, AIH reduzida), 1992–presente — 415M+ registros
+- ✅ Microdados de internações hospitalares (SIH, AIH reduzida), 1992–presente — 434M+ registros
 - ✅ Manutenção automatizada (verificação semanal + VPS sob demanda)
 - 📋 Pacote R `healthbR` para acesso integrado
 - 📋 Série temporal harmonizada de cobertura vacinal (1994–presente)

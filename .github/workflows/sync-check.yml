@@ -40,6 +40,9 @@ jobs:
       - name: Test per-partition check marks
         run: python scripts/sync/sync_check_marks_test.py
 
+      - name: Test COVID check
+        run: python scripts/sync/sync_check_covid_test.py
+
       # Além do sync-status.json, grava em sih/rd/manifest.json (If-Match no
       # ETag) `last_checked_at` + `check_method` nas partições conferidas
       # iguais ao FTP — por isso a chave precisa de escrita (a mesma que o

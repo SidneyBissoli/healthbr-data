@@ -1121,8 +1121,9 @@ tira dos CSVs de controle o período do SINASC, do SIH RD, do SIH SP e dos cubos
 e os totais do SINASC, e os escreve nas fichas e nos READMEs. O
 `production-health.yml` roda `--strict` todo dia e fica vermelho quando um texto
 está atrás dos dados, quando uma frase foi reescrita e a regra não a acha mais,
-ou quando a fonte muda o número de colunas. Conserto: rodar o script sem
-argumentos, publicar as fichas que ele listar e commitar. O painel do Hugging
+ou quando a fonte muda o número de colunas. Quem mantém em
+dia é o `coverage-texts.yml`, depois de cada sync-check e rebuild dos cubos:
+escreve, publica as fichas mudadas no HF e no R2 e commita. O painel do Hugging
 Face e a página-índice (`workers/data-index`) calculam o período na hora.
 
 ### Setup (uma vez)

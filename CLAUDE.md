@@ -111,6 +111,8 @@ Shared mechanics every pipeline follows:
           carry the reason: `sih-sp(tempo-esgotado)`)
      then upload last-run.log and `hcloud server delete $(hostname)`
 .github/workflows/maintenance-reaper.yml (every 3h): deletes maint VPS that are off or >48h old
+.github/workflows/coverage-texts.yml (after sync-check and cube rebuilds): writes periods/totals
+  into cards and READMEs, publishes the changed cards to HF + R2, commits as github-actions[bot]
 .github/workflows/production-health.yml (daily + PRs): turns red when the last maintenance
   failed, a dataset is >10 days behind or unmeasured (scripts/maintenance/veredito.py), or the
   smoke contract with sih-br-mcp broke (scripts/pipeline/sih-cubos/consumer-smoke.sh)
@@ -160,8 +162,8 @@ ssh -o StrictHostKeyChecking=no root@<ip>   # maint VPS reuse IPs → known_host
 gh workflow run rebuild-sih-cubes.yml -f years=2025          # one year; ufs=all for a NEW year
 node scripts/pipeline/sih-cubos/canal-state.mjs --out state  # what is published (manifest + sidecars)
 
-# Refresh periods/totals of cards and README from the control CSVs (production-health.yml
-# goes red when they are stale), then publish the cards it lists
+# Periods/totals of cards and README from the control CSVs. coverage-texts.yml does this,
+# publishes and commits by itself after each sync-check/cube rebuild; by hand only if it fails
 python scripts/maintenance/coverage_texts.py                   # or --check, --strict
 
 # Publish dataset cards (guides/dataset-cards/) to HF + R2 after editing them

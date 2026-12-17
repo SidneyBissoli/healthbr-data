@@ -224,7 +224,7 @@ TabWin software:
 
 ```bibtex
 @misc{healthbrdata,
-  author = {Sidney da Silva Bissoli},
+  author = {Sidney da Silva Pereira Bissoli},
   title  = {healthbr-data: Redistribution of Brazilian Public Health Data},
   year   = {2026},
   url    = {https://huggingface.co/datasets/SidneyBissoli/sipni-dicionarios},

@@ -101,6 +101,22 @@ Pesquisadores (pacote R sipni)
 | Script | `scripts/pipeline/sipni-pipeline-python.py` |
 | Controle | `data/controle_versao_microdata.csv` |
 
+### Estado atual (16 de dezembro de 2026)
+
+| Métrica | Valor |
+|---------|-------|
+| Série | jan/2020 – dez/2026 (84 meses) |
+| Total de registros | **1.477.492.841** |
+
+O total dobrou porque a fonte mudou, não por duplicação nossa. Entre agosto e
+outubro de 2026 o Ministério republicou os arquivos mensais, e os de 2021 em
+diante passaram a trazer também as doses de COVID-19 (jul/2021: de 2,2 para
+9,6 GB, de 12,5 para 53,4 milhões de registros). Conferido em nove amostras
+UF/mês: nenhum `co_documento` repetido; em quatro delas, mais de 99% das doses
+de COVID têm o mesmo `co_documento` em `sipni/covid/microdados/`. **Somar as
+duas bases conta a mesma dose duas vezes.** Maio/2025 encolheu na fonte
+(de 31 para 5,9 milhões, republicado em 15/08/2026).
+
 ### Evolução do pipeline (lições aprendidas)
 
 #### Versão 1: R no PC local
@@ -1118,7 +1134,7 @@ próprio script.
 
 **Período não se digita** (16/dez/2026). `scripts/maintenance/coverage_texts.py`
 tira dos CSVs de controle o período do SINASC, do SIH RD, do SIH SP e dos cubos,
-e os totais do SINASC, e os escreve nas fichas e nos READMEs. O
+e os totais do SINASC, do SIH, do SI-PNI rotina e das doses agregadas, e os escreve nas fichas e nos READMEs. O
 `production-health.yml` roda `--strict` todo dia e fica vermelho quando um texto
 está atrás dos dados, quando uma frase foi reescrita e a regra não a acha mais,
 ou quando a fonte muda o número de colunas. Quem mantém em

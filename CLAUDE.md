@@ -183,9 +183,9 @@ Real pipeline runs happen on the VPS (see "Rodar e monitorar" in each section of
   the "how", `contract-consumers-pt.md` what consumers such as `healthbR` may assume — update
   it when a guarantee changes), per-dataset `*/exploration-pt.md` (schema archaeology, eras, quirks).
 - `guides/dataset-cards/` — bilingual READMEs published to HF/R2 for each dataset. Never type
-  an end year: `coverage_texts.py` derives the SINASC/SIH periods (and the SINASC totals) in
-  the cards and READMEs from the control CSVs; the HF dashboard and the index page compute
-  theirs at run time. Other record counts are still manual: keep cards and README in sync.
+  an end year: `coverage_texts.py` derives the SINASC/SIH periods and the SINASC, SIH, SI-PNI
+  routine and doses totals in the cards and READMEs from the control CSVs; the HF dashboard and the index page compute
+  theirs at run time. Only the COVID and coverage totals are still typed.
 - `scripts/exploration/` — one-off R exploration; `archive/` — superseded pipeline versions.
 - `scripts/sync/hf-space/` — clone of the HF Space (dashboard); it has its own git.
 - `data/exploration/` is gitignored scratch; `data/controle_versao_*.csv` is tracked state.

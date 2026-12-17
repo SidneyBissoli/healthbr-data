@@ -44,7 +44,7 @@ to the admission-level **RD** dataset
 | **Temporal coverage** | Jul/1997–2026 (SP files do not exist before 1997) |
 | **Geographic coverage** | All 27 Brazilian states (by state of processing) |
 | **Granularity** | One row per act/procedure inside an admission (~11 rows per AIH) |
-| **Volume** | 3,198,639,792 records (9,410 .dbc files, 32.0 GiB Parquet on R2; 52.5 GiB compressed at source) |
+| **Volume** | 3.27B+ records (9,519 .dbc files processed) |
 | **Format** | Apache Parquet, partitioned by `ano/mes/uf` |
 | **Data types** | All fields stored as `string` (preserves original format) |
 | **Update frequency** | Monthly (source publishes ~2–3 months after competency month) |
@@ -73,7 +73,7 @@ feitas no RD — no SP essas informações aparecem repetidas em cada ato.
 | **Fonte oficial** | FTP DATASUS / Ministério da Saúde |
 | **Cobertura temporal** | jul/1997–2026 (não há arquivos SP antes de 1997) |
 | **Granularidade** | Uma linha por ato/procedimento dentro da internação (~11 por AIH) |
-| **Volume** | 3.198.639.792 registros (9.410 arquivos .dbc, 32,0 GiB em Parquet no R2; 52,5 GiB comprimidos na fonte) |
+| **Volume** | 3,27 bi+ registros (9.519 arquivos .dbc processados) |
 | **Formato** | Apache Parquet, particionado por `ano/mes/uf` |
 | **Atualização** | Mensal (fonte publica ~2–3 meses após o mês de competência) |
 
@@ -278,11 +278,11 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
 
 | Dataset | Period | Records | Link |
 |---------|--------|---------|------|
-| SIH RD (hospital admissions) | 1992–present | 415M+ | [sih-rd](https://huggingface.co/datasets/SidneyBissoli/sih-rd) |
+| SIH RD (hospital admissions) | 1992–present | 434M+ | [sih-rd](https://huggingface.co/datasets/SidneyBissoli/sih-rd) |
 | SINASC (live births) | 1994–2025 | 92M+ | [sinasc](https://huggingface.co/datasets/SidneyBissoli/sinasc) |
-| SI-PNI Microdados (vaccination) | 2020–present | 736M+ | [sipni-microdados](https://huggingface.co/datasets/SidneyBissoli/sipni-microdados) |
+| SI-PNI Microdados (vaccination) | 2020–present | 1.47B+ | [sipni-microdados](https://huggingface.co/datasets/SidneyBissoli/sipni-microdados) |
 | SI-PNI COVID (vaccination) | 2021–present | 608M+ | [sipni-covid](https://huggingface.co/datasets/SidneyBissoli/sipni-covid) |
-| SI-PNI Agregados — Doses | 1994–2019 | 84M+ | [sipni-agregados-doses](https://huggingface.co/datasets/SidneyBissoli/sipni-agregados-doses) |
+| SI-PNI Agregados — Doses | 1994–2019 | 93M+ | [sipni-agregados-doses](https://huggingface.co/datasets/SidneyBissoli/sipni-agregados-doses) |
 | SI-PNI Agregados — Cobertura | 1994–2019 | 2.8M+ | [sipni-agregados-cobertura](https://huggingface.co/datasets/SidneyBissoli/sipni-agregados-cobertura) |
 | SI-PNI Dicionários | Static | 263 rows | [sipni-dicionarios](https://huggingface.co/datasets/SidneyBissoli/sipni-dicionarios) |
 

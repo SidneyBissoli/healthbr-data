@@ -38,7 +38,7 @@ modern analytical access.
 | **Temporal coverage** | 1994–2019 |
 | **Geographic coverage** | All Brazilian municipalities (by state) |
 | **Granularity** | Aggregated: one row per municipality × vaccine × dose × age group |
-| **Volume** | 84M+ records (674 .dbf files processed) |
+| **Volume** | 93M+ records (686 .dbf files processed) |
 | **Format** | Apache Parquet, partitioned by `ano/uf` |
 | **Data types** | All fields stored as `string` (preserves original format) |
 | **Update frequency** | Static (historical series, no longer updated at source) |
@@ -58,7 +58,7 @@ Convertidos de arquivos .dbf legados para Apache Parquet.
 | **Cobertura temporal** | 1994–2019 |
 | **Cobertura geográfica** | Todos os municípios brasileiros (por UF) |
 | **Granularidade** | Agregado: uma linha por município × vacina × dose × faixa etária |
-| **Volume** | 84M+ registros (674 arquivos .dbf processados) |
+| **Volume** | 93M+ registros (686 arquivos .dbf processados) |
 | **Formato** | Apache Parquet, particionado por `ano/uf` |
 | **Atualização** | Estática (série histórica, não atualizada na fonte) |
 

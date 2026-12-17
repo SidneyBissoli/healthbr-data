@@ -5,7 +5,7 @@ import copy
 
 import coverage_texts as ct
 
-controles = {k: ct.ler_controle(k) for k in ("sinasc", "sih_rd", "sih_sp", "sih_cubos")}
+controles = {k: ct.ler_controle(k) for k in ct.BASES}
 
 
 def medidas(c):
@@ -77,4 +77,13 @@ layout["sih_rd"].append(
 )
 assert any("sih_rd" in p for p in ct.conferir_dados(layout, medidas(layout)))
 
-print("coverage_texts: 6 grupos de casos ok")
+# 7. Totais curtos: para baixo, no formato de cada língua, em todos os lugares.
+assert ct.curto(1_477_492_841) == "1.47B" and ct.curto(1_477_492_841, True) == "1,47 bi"
+assert ct.curto(434_999_999) == "434M" and ct.curto(3_009_999_999, True) == "3,00 bi"
+cresceu = medidas(controles)
+cresceu["microdata"] = {**cresceu["microdata"], "registros": 7_770_000_000}
+textos, problemas = rodar(cresceu, hoje)
+assert problemas == [], problemas
+assert sum(t.count("7.77B") + t.count("7,77 bi") for t in textos.values()) == 10
+
+print("coverage_texts: 7 grupos de casos ok")

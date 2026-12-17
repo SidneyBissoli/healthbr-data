@@ -42,7 +42,7 @@ jobs:
           PEDIDAS: ${{ inputs.cards }}
         run: |
           python3 scripts/maintenance/coverage_texts.py
-          MUDADAS=$(git diff --name-only -- guides/dataset-cards | sed -E 's#.*/(.*)-README\.md#\1#')
+          MUDADAS=$(git diff --name-only -- guides | sed -E 's#.*/(.*)-README\.md#\1#; s#.*/dataset-card-(.*)\.md#\1#')
           CARDS=$(printf '%s\n' $PEDIDAS $MUDADAS | sort -u | xargs)
           echo "cards=$CARDS" >> "$GITHUB_OUTPUT"
           echo "fichas a publicar: ${CARDS:-nenhuma}"

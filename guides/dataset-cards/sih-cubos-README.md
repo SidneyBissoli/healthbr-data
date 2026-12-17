@@ -107,7 +107,7 @@ All three cubes carry `cid_revision` (9 = ICD-9 coded admission, 1992–1997;
 |-------|-----------|---------------------|--------|---------|
 | 1992–1997 | **ICD-9** (`cid_revision = 9`): `cid_group` is the 3-digit ICD-9 category (`"466"`, `"E883"`, `"V01"`), `cid_chapter` the equivalent ICD-10 chapter; ICSAP from a **derived, non-official ICD-9 list** (`sih/cubos/tables/csap-groups-cid9.json`; g03 and g05 not comparable with 1998+) | `uf` = state of the **hospital file** (`MUNIC_RES` missing in 1992–93 and empty until Nov/1994); `municipality_code` null | null | nominal, in the currency of the billing month (Cr$ until 1993-06, CR$ 1993-07..1994-06, R$ from 1994-07) — see `currency` in the sidecar |
 | 1998–2007 | ICD-10 | `uf` = state of **residence**; municipality of residence | null | R$ nominal |
-| 2008–2025 | ICD-10 | residence | present | R$ nominal |
+| 2008–present | ICD-10 | residence | present | R$ nominal |
 
 Other 1992–1997 facts recorded in the sidecars: admissions without
 `DT_INTER` in the source (competencies 1992-01..04 and 1993-01) enter the cube

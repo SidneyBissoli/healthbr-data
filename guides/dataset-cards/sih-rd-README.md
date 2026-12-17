@@ -177,8 +177,8 @@ s3://healthbr-data/sih/
 
 ## Historical schemas
 
-The AIH form underwent major revisions from 1992 to 2015. The dataset
-preserves 14 distinct schemas:
+The AIH form underwent major revisions since 1992. The dataset preserves
+each layout as published:
 
 | Period | Columns | Key characteristics |
 |--------|:-------:|---------------------|
@@ -192,14 +192,15 @@ preserves 14 distinct schemas:
 | 2008–2010 | 86 | **FTP era change;** SIGTAP 10-digit procedures; +RACA_COR |
 | 2011–2012 | 93 | |
 | 2013 | 95 | |
-| 2014–2026 | 113 | **Stabilized** — +DIAGSEC1–DIAGSEC9 |
+| 2014–Feb/2025 | 113 | +DIAGSEC1–DIAGSEC9 |
+| Mar/2025–present | 114 | +`FONTE_ORC` |
 
 The number of columns varies by year. Columns not present in a given era
 will be absent from that partition's Parquet file. Use
 `open_dataset(unify_schemas = TRUE)` in Arrow to query across eras
 (missing columns filled with `null`).
 
-## Schema (modern era, 2014–2026, 113 columns)
+## Schema (modern era, 114 columns since March 2025)
 
 Key variables in the most recent schema:
 
@@ -277,7 +278,7 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
 1. **Government data, not ours.** Values are preserved exactly as in the
    original .dbc files, including any inconsistencies or missing data.
 2. **Fourteen historical schemas.** The number of columns varies from 35
-   (1992) to 113 (2014+). Queries spanning multiple eras must handle
+   (1992) to 114 (since March 2025). Queries spanning multiple eras must handle
    missing columns.
 3. **All fields are strings.** Numeric fields (costs, age, length of stay)
    and dates must be parsed by the user.

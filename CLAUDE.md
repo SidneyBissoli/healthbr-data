@@ -133,6 +133,8 @@ are normal machine output — `git pull` before pushing; never rewrite them.
 bash -n scripts/maintenance/run-maintenance.sh scripts/maintenance/inspect-last-run.sh
 bash scripts/maintenance/run-maintenance-test.sh   # passes and failure reasons
 python scripts/maintenance/veredito_test.py        # daily verdict
+python scripts/maintenance/coverage_texts_test.py  # periods in cards/README
+node workers/data-index/test.mjs                   # index page of data.sidneybissoli.com
 python scripts/maintenance/veredito.py             # the verdict itself, on the public channel
 python scripts/sync/sync_check_ftp_test.py   # FTP-down handling of the sync engine (also runs in sync-check.yml)
 
@@ -158,6 +160,10 @@ ssh -o StrictHostKeyChecking=no root@<ip>   # maint VPS reuse IPs → known_host
 gh workflow run rebuild-sih-cubes.yml -f years=2025          # one year; ufs=all for a NEW year
 node scripts/pipeline/sih-cubos/canal-state.mjs --out state  # what is published (manifest + sidecars)
 
+# Refresh periods/totals of cards and README from the control CSVs (production-health.yml
+# goes red when they are stale), then publish the cards it lists
+python scripts/maintenance/coverage_texts.py                   # or --check, --strict
+
 # Publish dataset cards (guides/dataset-cards/) to HF + R2 after editing them
 python scripts/maintenance/publish-cards.py sih-sp sinasc      # or --all, --only hf|r2, --dry-run
 
@@ -174,8 +180,10 @@ Real pipeline runs happen on the VPS (see "Rodar e monitorar" in each section of
 - `docs/` — strategy/decision docs (`project-pt.md` is the "why", `reference-pipelines-pt.md`
   the "how", `contract-consumers-pt.md` what consumers such as `healthbR` may assume — update
   it when a guarantee changes), per-dataset `*/exploration-pt.md` (schema archaeology, eras, quirks).
-- `guides/dataset-cards/` — bilingual READMEs published to HF/R2 for each dataset; keep
-  record counts there in sync with the README tables when a dataset changes.
+- `guides/dataset-cards/` — bilingual READMEs published to HF/R2 for each dataset. Never type
+  an end year: `coverage_texts.py` derives the SINASC/SIH periods (and the SINASC totals) in
+  the cards and READMEs from the control CSVs; the HF dashboard and the index page compute
+  theirs at run time. Other record counts are still manual: keep cards and README in sync.
 - `scripts/exploration/` — one-off R exploration; `archive/` — superseded pipeline versions.
 - `scripts/sync/hf-space/` — clone of the HF Space (dashboard); it has its own git.
 - `data/exploration/` is gitignored scratch; `data/controle_versao_*.csv` is tracked state.

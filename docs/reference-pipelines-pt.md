@@ -108,8 +108,8 @@ Pesquisadores (pacote R sipni)
 | Série | jan/2020 – dez/2026 (84 meses) |
 | Total de registros | **1.477.492.841** |
 
-O total dobrou porque a fonte mudou, não por duplicação nossa. Entre agosto e
-outubro de 2026 o Ministério republicou os arquivos mensais, e os de 2021 em
+O total dobrou porque a fonte mudou, não por duplicação nossa. Em 2026 o
+Ministério republicou os arquivos mensais (os que reprocessamos de agosto a outubro), e os de 2021 em
 diante passaram a trazer também as doses de COVID-19 (jul/2021: de 2,2 para
 9,6 GB, de 12,5 para 53,4 milhões de registros). Conferido em nove amostras
 UF/mês: nenhum `co_documento` repetido; em quatro delas, mais de 99% das doses

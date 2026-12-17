@@ -15,7 +15,7 @@ vivos, internações) em 3 linhas de código R ou Python.
 
 | Dataset | Prefixo no R2 | Registros | Período | Status |
 |---------|---------------|-----------|---------|--------|
-| SI-PNI Vacinação de rotina (microdados) | `sipni/microdados/` | ~1,47 bi | 2020–presente | ✅ Disponível |
+| SI-PNI Vacinação de rotina (microdados; de 2021 em diante traz também as doses de COVID-19, então não some com a base de COVID) | `sipni/microdados/` | ~1,47 bi | 2020–presente | ✅ Disponível |
 | SI-PNI Vacinação COVID (microdados) | `sipni/covid/microdados/` | ~608M | 2021–presente | ✅ Disponível |
 | SI-PNI Agregados históricos (doses) | `sipni/agregados/doses/` | ~93M | 1994–2019 | ✅ Disponível |
 | SI-PNI Agregados históricos (cobertura) | `sipni/agregados/cobertura/` | ~2,8M | 1994–2019 | ✅ Disponível |

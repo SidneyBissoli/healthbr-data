@@ -216,9 +216,8 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
    datasets: `sipni-agregados-doses` and `sipni-agregados-cobertura`.
 5. **Lag.** The Ministry may take weeks to publish a given month's data.
    The pipeline runs monthly and reflects what is available at the source.
-6. **Includes COVID-19 doses since the 2026 republication.** Between August and
-   October 2026 the Ministry republished the monthly files, and those from 2021
-   onward now also carry COVID-19 doses, which used to come only in the separate
+6. **Includes COVID-19 doses since the 2026 republication.** In 2026 the
+   Ministry republished the monthly files, and those from 2021 onward now also carry COVID-19 doses, which used to come only in the separate
    COVID source. **Do not add this dataset to `sipni-covid`: the same doses would
    be counted twice.** In the four state-months we compared (2021–2023), over 99%
    of the COVID-19 doses here have the same `co_documento` in `sipni-covid`. For

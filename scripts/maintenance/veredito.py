@@ -35,10 +35,6 @@ DIAS_LIMITE = 10  # um ciclo semanal perdido mais a rodada de até 2 dias
 HORAS_RODADA = 50  # o reaper derruba a VPS com 48 h
 
 AUTOMATED = ["sinasc", "sih-rd", "sih-sp", "sipni-microdados", "sipni-covid"]
-# O sync-check compara o COVID com uma contagem de 10/03/2026, porque a API de
-# origem deixou de responder: ele diz "atrás" para sempre, e isso não mede nada.
-# Quem detecta mudança ali é o próprio pipeline, pelo ETag.
-SEM_MEDIDA_DE_ATRASO = {"sipni-covid"}
 
 
 def instante(texto):
@@ -103,8 +99,6 @@ def julgar_dados(status, agora):
             problemas.append(f"{nome} não tem registro de medição")
         elif horas_desde(medido, agora) > 24 * DIAS_LIMITE:
             problemas.append(f"{nome} não é medido desde {medido}")
-        if nome in SEM_MEDIDA_DE_ATRASO:
-            continue
         # A pasta que líamos parou em 2022 e o sync-check seguiu dizendo "em
         # dia" até 16/12/2026: estar igual à fonte não basta se a fonte parou.
         ano = ds.get("last_source_year")

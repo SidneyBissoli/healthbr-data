@@ -28,7 +28,6 @@ See: docs/implementation-synchronization.md, Etapa 2 for context.
 """
 
 import argparse
-import base64
 import ftplib
 import json
 import os
@@ -37,6 +36,7 @@ import sys
 import time
 import urllib.request
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -47,7 +47,7 @@ import boto3
 # ---------------------------------------------------------------------------
 
 R2_BUCKET = "healthbr-data"
-ENGINE_VERSION = "1.5.0"
+ENGINE_VERSION = "1.6.0"
 
 # Marcas de conferência por partição (S2, 2026-10-09): datasets cujo
 # manifesto recebe `last_checked_at` + `check_method` quando a partição
@@ -57,23 +57,25 @@ ENGINE_VERSION = "1.5.0"
 CHECK_MARK_DATASETS = ("sih-rd",)
 CHECK_MARK_RETRIES = 3  # releituras do manifesto após um 412 (If-Match)
 
-# COVID baseline file — stores last successful API counts per UF.
-# Used as fallback when the Elasticsearch API is unreachable (e.g.,
-# from GitHub Actions runners outside Brazil that get 403 Forbidden).
-# Updated automatically when the API succeeds; committed to the repo.
-COVID_BASELINE_FILENAME = "covid-baseline.json"
-
 # OpenDATASUS (microdata rotina)
 OPENDATASUS_BASE = "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br"
 
-# OpenDATASUS COVID — Elasticsearch API
-# Public credentials published at:
-#   https://opendatasus.saude.gov.br/dataset/covid-19-vacinacao
-# Replaces the previous S3 HEAD approach, which broke whenever the
-# government republished CSVs with new Spark hashes (403 errors).
-ES_COVID_URL = "https://imunizacao-es.saude.gov.br/desc-imunizacao"
-ES_COVID_USER = "imunizacao_public"
-ES_COVID_PASS = "qlto5t&7r_@+#Tlstigi"
+# OpenDATASUS COVID — the same CSVs the pipeline downloads, 5 parts per UF.
+# Until 2026-12-16 this check counted records in an Elasticsearch API that had
+# shut down, fell back to counts of 2026-03-10 and reported 27 UFs "outdated"
+# forever, launching a maintenance VPS at every check.
+# The portal ids repeat PORTAL_RECURSOS of sipni-covid-pipeline.py (a test
+# keeps the two in step: that module cannot be imported without side effects).
+COVID_BASE_URL = f"{OPENDATASUS_BASE}/SIPNI/COVID/uf"
+COVID_PARTS = 5
+COVID_PORTAL = "https://dadosabertos.saude.gov.br/dataset/covid-19-vacinacao"
+COVID_PORTAL_RESOURCES = (
+    "5093679f-12c3-4d6b-b7bd-07694de54173",
+    "4ae86721-1bcc-47a4-a60d-75874727439b",
+    "10aed154-04c8-4cf4-b78a-8f0fa1bc5af4",
+    "a5f0bb2a-f6c2-4f28-b3da-bc79462c3774",
+)
+COVID_HASH_RE = re.compile(r"part-\d{5}-([0-9a-f-]{36})\.c000\.csv")
 
 # DATASUS FTP (aggregated data)
 DATASUS_FTP_HOST = "ftp.datasus.gov.br"
@@ -119,7 +121,6 @@ UFS = sorted([
 
 # Network resilience
 HTTP_TIMEOUT = 30
-ES_TIMEOUT = 60  # Elasticsearch aggregations can take longer
 FTP_TIMEOUT = 30
 MAX_RETRIES = 3
 # The FTP drops most connections from outside Brazil but answers at once when it
@@ -171,107 +172,34 @@ def http_head(url):
     return {"exists": False, "error": "max retries"}
 
 
-def es_query(endpoint, body=None):
+def covid_portal_hash():
     """
-    Elasticsearch query with Basic Auth and retry.
-    Returns parsed JSON response or {"error": str}.
+    Publication hash listed on the portal, or None if it cannot be told.
 
-    Uses public credentials from OpenDATASUS for COVID vaccination data.
+    The hash is part of every CSV name and changes at each republication.
     """
-    credentials = base64.b64encode(
-        f"{ES_COVID_USER}:{ES_COVID_PASS}".encode()
-    ).decode()
-
-    for attempt in range(1, MAX_RETRIES + 1):
+    hashes = set()
+    for rid in COVID_PORTAL_RESOURCES:
+        req = urllib.request.Request(
+            f"{COVID_PORTAL}/resource/{rid}",
+            headers={"User-Agent": "Mozilla/5.0 healthbr-data"},
+        )
         try:
-            req = urllib.request.Request(
-                endpoint,
-                method="POST" if body else "GET",
-                headers={
-                    "Authorization": f"Basic {credentials}",
-                    "Content-Type": "application/json",
-                },
-            )
-            if body:
-                data = json.dumps(body).encode("utf-8")
-            else:
-                data = None
-
-            with urllib.request.urlopen(req, data=data, timeout=ES_TIMEOUT) as resp:
-                return json.loads(resp.read())
-
-        except urllib.error.HTTPError as e:
-            error_body = ""
-            try:
-                error_body = e.read().decode("utf-8", errors="replace")[:200]
-            except Exception:
-                pass
-            if attempt < MAX_RETRIES:
-                time.sleep(RETRY_BACKOFF * attempt)
-                continue
-            return {"error": f"HTTP {e.code}: {error_body}"}
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            if attempt < MAX_RETRIES:
-                time.sleep(RETRY_BACKOFF * attempt)
-                continue
-            return {"error": f"network error: {e}"}
-
-    return {"error": "max retries"}
+            with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+                html = resp.read().decode("utf-8", "replace")
+        except (urllib.error.URLError, TimeoutError, OSError):
+            continue
+        hashes.update(COVID_HASH_RE.findall(html))
+    return hashes.pop() if len(hashes) == 1 else None
 
 
-def es_count_by_uf():
-    """
-    Query Elasticsearch API for COVID vaccination record count per UF.
-    Uses a terms aggregation on paciente_endereco_uf.
-
-    Returns:
-        {
-            "success": bool,
-            "total": int,              # total records in the index
-            "counts": {"AC": N, ...},  # record count per UF
-            "error": str | None,
-        }
-    """
-    body = {
-        "size": 0,
-        "track_total_hits": True,
-        "aggs": {
-            "by_uf": {
-                "terms": {
-                    "field": "paciente_endereco_uf",
-                    "size": 30,  # 27 UFs + margin
-                }
-            }
-        },
-    }
-
-    result = es_query(f"{ES_COVID_URL}/_search", body)
-
-    if "error" in result:
-        return {
-            "success": False,
-            "total": 0,
-            "counts": {},
-            "error": result["error"],
-        }
-
-    try:
-        total = result["hits"]["total"]["value"]
-        buckets = result["aggregations"]["by_uf"]["buckets"]
-        counts = {b["key"]: b["doc_count"] for b in buckets}
-        return {
-            "success": True,
-            "total": total,
-            "counts": counts,
-            "error": None,
-        }
-    except (KeyError, TypeError) as e:
-        return {
-            "success": False,
-            "total": 0,
-            "counts": {},
-            "error": f"Unexpected ES response structure: {e}",
-        }
+def covid_head_uf(uf, pub_hash):
+    """HEAD the CSV parts of one UF. Returns (first url, list of http_head)."""
+    urls = [
+        f"{COVID_BASE_URL}/uf%3D{uf}/part-{i:05d}-{pub_hash}.c000.csv"
+        for i in range(COVID_PARTS)
+    ]
+    return urls[0], [http_head(u) for u in urls]
 
 
 def ftp_list_pni():
@@ -590,52 +518,6 @@ def write_check_marks(r2_client, key, marks, put=_put_object_if_match,
 
 
 # ---------------------------------------------------------------------------
-# COVID baseline helpers
-# ---------------------------------------------------------------------------
-
-
-def load_covid_baseline(baseline_dir):
-    """
-    Load COVID baseline counts from covid-baseline.json.
-    Returns {"total": N, "counts": {"AC": N, ...}, "timestamp": str} or None.
-    """
-    path = Path(baseline_dir) / COVID_BASELINE_FILENAME
-    if not path.exists():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if "counts" in data and isinstance(data["counts"], dict):
-            return data
-        return None
-    except (json.JSONDecodeError, OSError) as e:
-        print(f"  WARNING: cannot load baseline: {e}", file=sys.stderr)
-        return None
-
-
-def save_covid_baseline(baseline_dir, total, counts):
-    """
-    Save COVID baseline counts to covid-baseline.json.
-    Called when the Elasticsearch API succeeds.
-    """
-    path = Path(baseline_dir) / COVID_BASELINE_FILENAME
-    data = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "source": "elasticsearch_api",
-        "endpoint": ES_COVID_URL,
-        "total": total,
-        "counts": counts,
-    }
-    try:
-        path.write_text(
-            json.dumps(data, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
-        print(f"  sipni-covid: baseline saved to {path}")
-    except OSError as e:
-        print(f"  WARNING: cannot save baseline: {e}", file=sys.stderr)
-
-
-# ---------------------------------------------------------------------------
 # Status classification
 # ---------------------------------------------------------------------------
 
@@ -677,49 +559,35 @@ def classify(source_exists, has_manifest, manifest_part, source_meta):
     return "in_sync", None
 
 
-def classify_covid(source_count, manifest_part):
+def classify_covid(heads, manifest_part, pub_hash, portal_hash):
     """
-    Classify sync status for a COVID partition using record count comparison.
-    Returns (status, notes).
+    Classify one COVID UF from the HEADs of its parts.
+    Returns (status, notes, source_meta).
 
-    Unlike the generic classify(), this uses the Elasticsearch API record
-    count as the source signal instead of S3 ETags/sizes.
+    ETags are joined with "|", as the pipeline records them. The Ministry
+    removes the previous publication, so "the files we downloaded are gone"
+    means a new one exists, unless the portal still lists the same hash.
     """
-    has_manifest = manifest_part is not None
-
-    if source_count is None and not has_manifest:
-        return "not_published", None
-
-    if source_count is not None and source_count > 0 and not has_manifest:
-        return "missing", f"Source has {source_count:,} records, not yet processed"
-
-    if (source_count is None or source_count == 0) and has_manifest:
-        return "extra", "In redistribution but not found at source"
-
-    # Both exist — compare record counts
-    manifest_records = manifest_part.get("total_records") or 0
-
-    # If manifest has no record count (retroactive manifests set it to None),
-    # we cannot compare. Treat as in_sync if the partition otherwise exists.
-    if manifest_records == 0:
-        return "in_sync", "Record count unavailable in manifest; size-based check only"
-
-    if source_count > manifest_records:
-        diff = source_count - manifest_records
-        return "outdated", (
-            f"Source has {diff:,} new records "
-            f"({manifest_records:,} -> {source_count:,})"
-        )
-
-    if source_count < manifest_records:
-        # Source has fewer records — possible reprocessing or data correction
-        diff = manifest_records - source_count
-        return "outdated", (
-            f"Source has {diff:,} fewer records "
-            f"({manifest_records:,} -> {source_count:,})"
-        )
-
-    return "in_sync", None
+    found = [h for h in heads if h.get("exists")]
+    meta = {
+        "exists": bool(found),
+        "etag": "|".join(h["etag"] for h in found),
+        "size_bytes": sum(h["size_bytes"] for h in found),
+    }
+    errors = [h["error"] for h in heads if h.get("error")]
+    if errors:
+        return "check_failed", f"Source check error: {errors[0]}", meta
+    if not found:
+        if portal_hash is None and manifest_part is not None:
+            return (
+                "outdated",
+                f"Publication {pub_hash} is gone from the source (replaced)",
+                meta,
+            )
+        return "check_failed", f"No file of publication {pub_hash} at source", meta
+    if len(found) < len(heads):
+        return "check_failed", f"Only {len(found)} of {len(heads)} parts at source", meta
+    return (*classify(True, manifest_part is not None, manifest_part, meta), meta)
 
 
 # ---------------------------------------------------------------------------
@@ -822,21 +690,13 @@ def check_sipni_microdados(r2_client):
     }
 
 
-def check_sipni_covid(r2_client, baseline_dir):
+def check_sipni_covid(r2_client):
     """
-    Check SI-PNI COVID microdata via Elasticsearch API with baseline fallback.
+    Check SI-PNI COVID microdata: S3 HEAD of the 5 CSV parts of each UF,
+    compared by ETag with what the pipeline recorded in the manifest.
 
-    Primary: queries the public Elasticsearch API at imunizacao-es.saude.gov.br
-    for record counts per UF and compares against the manifest.
-
-    Fallback: if the API is unreachable (e.g., 403 from non-Brazilian IPs),
-    loads the last successful counts from covid-baseline.json.
-
-    When the API succeeds, the baseline file is updated automatically.
-
-    Source: https://opendatasus.saude.gov.br/dataset/covid-19-vacinacao
-    Index: desc-imunizacao
-    Auth: Basic (public credentials)
+    The publication hash comes from the portal; if the portal does not
+    answer, from the source_url of each UF in the manifest.
     """
     print("  sipni-covid: loading manifest...")
     manifest = load_manifest(r2_client, "sipni/covid/manifest.json")
@@ -847,54 +707,32 @@ def check_sipni_covid(r2_client, baseline_dir):
         }
 
     partitions = manifest.get("partitions", {})
+    portal_hash = covid_portal_hash()
+    print(f"  sipni-covid: publication on the portal: {portal_hash or 'unknown'}")
 
-    # Try Elasticsearch API first
-    print("  sipni-covid: querying Elasticsearch API...", end=" ", flush=True)
-    es_result = es_count_by_uf()
-    source_type = "elasticsearch_api"
-    source_note = None
+    recorded = {}
+    for uf, part in partitions.items():
+        match = COVID_HASH_RE.search(part.get("source_url") or "")
+        if match:
+            recorded[uf] = match.group(1)
+    any_recorded = next(iter(recorded.values()), None)
+    hashes = {uf: portal_hash or recorded.get(uf) or any_recorded for uf in UFS}
+    if not all(hashes.values()):
+        return {
+            "status": "check_failed", "summary": {}, "details": [],
+            "error": "Publication hash unknown (portal and manifest)",
+        }
 
-    if es_result["success"]:
-        print(f"OK ({es_result['total']:,} total records)")
-        # Save successful result as baseline for future fallback
-        save_covid_baseline(baseline_dir, es_result["total"], es_result["counts"])
-        source_counts = es_result["counts"]
-        source_total = es_result["total"]
-    else:
-        print(f"FAILED: {es_result['error']}")
-        # Fallback to baseline
-        print("  sipni-covid: loading baseline fallback...", end=" ", flush=True)
-        baseline = load_covid_baseline(baseline_dir)
-        if baseline is None:
-            print("NOT FOUND")
-            return {
-                "status": "check_failed",
-                "summary": {},
-                "details": [],
-                "error": (
-                    f"Elasticsearch API failed: {es_result['error']}. "
-                    f"No baseline file found at {baseline_dir}/{COVID_BASELINE_FILENAME}"
-                ),
-            }
-        print(f"OK (baseline from {baseline.get('generated_at', 'unknown')})")
-        source_counts = baseline["counts"]
-        source_total = baseline.get("total", sum(baseline["counts"].values()))
-        source_type = "baseline_fallback"
-        source_note = f"API unavailable; using baseline from {baseline.get('generated_at', 'unknown')}"
+    with ThreadPoolExecutor(8) as pool:
+        checked = list(pool.map(lambda uf: covid_head_uf(uf, hashes[uf]), UFS))
 
     details = []
     counters = {}
 
-    for uf in UFS:
-        source_count = source_counts.get(uf)
+    print("  sipni-covid: checking source ", end="", flush=True)
+    for uf, (url, heads) in zip(UFS, checked):
         mpart = partitions.get(uf)
-
-        status, notes = classify_covid(source_count, mpart)
-        # Append baseline note if applicable
-        if source_note and notes:
-            notes = f"{notes} ({source_note})"
-        elif source_note:
-            notes = source_note
+        status, notes, meta = classify_covid(heads, mpart, hashes[uf], portal_hash)
         counters[status] = counters.get(status, 0) + 1
 
         sym = {"in_sync": ".", "outdated": "!", "missing": "X",
@@ -905,9 +743,12 @@ def check_sipni_covid(r2_client, baseline_dir):
             "partition": uf,
             "status": status,
             "source": {
-                "type": source_type,
-                "endpoint": ES_COVID_URL,
-                "record_count": source_count,
+                "type": "s3_head",
+                "exists": meta["exists"],
+                "url": url,
+                "size_bytes": meta["size_bytes"],
+                "etag": meta["etag"],
+                "last_modified": heads[0].get("last_modified"),
             },
             "redistribution": {
                 "exists": mpart is not None,
@@ -935,11 +776,7 @@ def check_sipni_covid(r2_client, baseline_dir):
 
     return {
         "status": overall,
-        "summary": {
-            "total_checked": len(details),
-            "source_total_records": source_total,
-            **counters,
-        },
+        "summary": {"total_checked": len(details), **counters},
         "details": details,
     }
 
@@ -1291,17 +1128,7 @@ def main():
         "--output", "-o", required=True,
         help="Path for sync-status.json output.",
     )
-    parser.add_argument(
-        "--baseline-dir", "-b",
-        default=str(Path(__file__).parent),
-        help=(
-            "Directory for covid-baseline.json (default: same as this script). "
-            "The baseline is loaded as fallback when the ES API is unreachable, "
-            "and updated automatically when the API succeeds."
-        ),
-    )
     args = parser.parse_args()
-    baseline_dir = Path(args.baseline_dir)
 
     r2_client = get_r2_client()
     now = datetime.now(timezone.utc)
@@ -1314,8 +1141,7 @@ def main():
     # --- S3-based datasets (HTTP HEAD requests) ---
     results["sipni-microdados"] = check_sipni_microdados(r2_client)
 
-    # --- Elasticsearch-based datasets (with baseline fallback) ---
-    results["sipni-covid"] = check_sipni_covid(r2_client, baseline_dir)
+    results["sipni-covid"] = check_sipni_covid(r2_client)
 
     # --- FTP-based datasets (single connection, reused) ---
     print("  Connecting to DATASUS FTP...")

@@ -253,9 +253,14 @@ em `PORTAL_RECURSOS`) → constante `HASH_PUB_DEFAULT`; imprime a origem no
 cabeçalho do log; e **falha** (exit 1) se as 27 UFs estiverem inacessíveis,
 em vez de concluir com sucesso. Também desde a 1.2.1 os dois pipelines
 Python gravam `pipeline_version`/`git_commit` no CSV de controle (política:
-os três artefatos concordam). Pendência: o sync-check do COVID deveria
-comparar os ETags do S3 (agora registrados no manifesto) e detectar a troca
-de hash.
+os três artefatos concordam). 
+
+Desde 16/dez/2026 (sync_check 1.6.0) o sync-check também olha o S3: compara
+os ETags das 5 partes de cada UF com os do manifesto. O hash vem do portal;
+sem portal, do `source_url` do manifesto, e se esses arquivos sumiram é porque
+há publicação nova. A API Elasticsearch foi desligada (404): a checagem caía
+numa contagem de 10/mar/2026, dizia "27 desatualizadas" sempre e ligava a VPS
+a cada rodada. O `veredito.py` voltou a cobrar o atraso do COVID.
 
 ### Diferenças em relação ao pipeline de rotina
 

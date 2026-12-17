@@ -314,7 +314,7 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
 
 ```bibtex
 @misc{healthbrdata,
-  author = {Sidney da Silva Bissoli},
+  author = {Sidney da Silva Pereira Bissoli},
   title  = {healthbr-data: Redistribution of Brazilian Public Health Data},
   year   = {2026},
   url    = {https://huggingface.co/datasets/SidneyBissoli/sih-rd},

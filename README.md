@@ -169,7 +169,7 @@ If you use these data in publications, please cite:
 
 ```bibtex
 @misc{healthbrdata,
-  author = {Sidney da Silva Bissoli},
+  author = {Sidney da Silva Pereira Bissoli},
   title  = {healthbr-data: Redistribution of Brazilian Public Health Data},
   year   = {2026},
   url    = {https://huggingface.co/SidneyBissoli},

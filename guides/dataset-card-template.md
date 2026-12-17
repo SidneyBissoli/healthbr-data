@@ -12,7 +12,7 @@
 > the dataset card. R2 does not support anonymous S3 API access — all
 > examples must include the read-only token. File naming convention
 > is `part-NNNNN.parquet`. Citation key is `healthbrdata` (no year).
-> Author name is `Sidney da Silva Bissoli`. Added "Related datasets"
+> Author name is `Sidney da Silva Pereira Bissoli`. Added "Related datasets"
 > section and "Part of healthbr-data" tagline.
 
 ---
@@ -179,7 +179,7 @@ s3://healthbr-data/[R2_PREFIX]/
 
 \```bibtex
 @misc{healthbrdata,
-  author = {Sidney da Silva Bissoli},
+  author = {Sidney da Silva Pereira Bissoli},
   title  = {healthbr-data: Redistribution of Brazilian Public Health Data},
   year   = {2026},
   url    = {https://huggingface.co/datasets/SidneyBissoli/[HF_REPO_NAME]},

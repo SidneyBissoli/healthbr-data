@@ -161,7 +161,7 @@ Se você usar esses dados em publicações, por favor cite:
 
 ```bibtex
 @misc{healthbrdata,
-  author = {Sidney da Silva Bissoli},
+  author = {Sidney da Silva Pereira Bissoli},
   title  = {healthbr-data: Redistribuição de Dados de Saúde Pública do Brasil},
   year   = {2026},
   url    = {https://huggingface.co/SidneyBissoli},

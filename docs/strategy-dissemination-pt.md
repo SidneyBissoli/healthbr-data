@@ -107,7 +107,7 @@ Os 4 dataset cards publicados estão em `guides/dataset-cards/`.
    Nomes reais de colunas documentados nos dataset cards.
 
 6. **Citação.** Chave BibTeX: `healthbrdata` (sem ano). Autor:
-   `Sidney da Silva Bissoli`. Licença: CC-BY 4.0.
+   `Sidney da Silva Pereira Bissoli`. Licença: CC-BY 4.0.
 
 7. **Idioma.** Cards em inglês com seção "Resumo em português".
    Funciona bem para discoverability no HF.

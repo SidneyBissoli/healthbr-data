@@ -350,7 +350,7 @@ def render_dataset_tab(ds_key: str, build_fn):
     # Table
     st.dataframe(
         df[display_cols],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         height=min(400, 35 * len(df) + 38),
     )

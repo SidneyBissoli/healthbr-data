@@ -64,8 +64,10 @@ Inclui 6 dicionários em Parquet e os 18 arquivos originais (.cnv/.dbf) do DATAS
 >
 > **Correção em 19/12/2026.** O código 30 (imunoglobulina anti-varicela zóster)
 > estava vazio em `imuno.parquet`, com o "30" no fim do nome. Com o arquivo antigo,
-> o dplyr dava esse nome às linhas sem código. Baixe-o de novo se a sua cópia é
-> anterior.
+> o dplyr dava esse nome às linhas sem código. Em `fxet.parquet`, a coluna `code`
+> de duas linhas trazia "00" e "01" em vez de "100" e "101"; a coluna usada na
+> junção, `source_codes`, estava certa. Baixe os dois de novo se as suas cópias são
+> anteriores.
 
 > Para documentação completa em português, consulte o
 > [repositório do projeto](https://github.com/SidneyBissoli/healthbr-data).
@@ -230,8 +232,9 @@ preserved in the `originais/` subfolder.
 **Correction, 2026-12-19:** `imuno.parquet` had no `source_codes` for "Imunoglobulina
 humana anti-Varicela Zóster (IGHVZ)", and its label ended in "30", which is the
 code. With the old file, code 30 had no label, and dplyr joins gave this label to
-the rows with no code. Download the file again if your copy is older. No other
-row of it changed.
+the rows with no code. In `fxet.parquet`, the `code` of two rows was "00" and
+"01" instead of "100" and "101"; `source_codes`, the column to join on, was
+right. Download both files again if your copies are older. No other row changed.
 
 ## .cnv format reference
 

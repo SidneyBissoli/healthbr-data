@@ -57,12 +57,13 @@ Sys.setenv(
 )
 
 # Connect to the dataset
-ds <- open_dataset("s3://healthbr-data/sipni/microdados/", format = "parquet")
+# Open one year: it is faster, and the root folder also holds a README.md
+ds <- open_dataset("s3://healthbr-data/sipni/microdados/ano=2024/")
 
 # Example: count vaccines administered in Acre, January 2024
 ds |>
-  filter(ano == "2024", mes == "01", uf == "AC") |>
-  count(ds_vacina) |>
+  filter(mes == 1, uf == "AC") |>
+  count(ds_nome) |>
   collect()
 ```
 
@@ -80,7 +81,8 @@ s3 = fs.S3FileSystem(
 )
 
 dataset = pds.dataset(
-    "healthbr-data/sipni/microdados/",
+    # Open one year: it is faster, and the root folder also holds a README.md
+    "healthbr-data/sipni/microdados/ano=2024/",
     filesystem=s3,
     format="parquet",
     partitioning="hive"
@@ -88,7 +90,7 @@ dataset = pds.dataset(
 
 # Read a filtered subset
 table = dataset.to_table(
-    filter=(pds.field("ano") == "2024") & (pds.field("uf") == "AC")
+    filter=(pds.field("mes") == 1) & (pds.field("uf") == "AC")
 )
 print(table.to_pandas().head())
 ```

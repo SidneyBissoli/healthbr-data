@@ -141,10 +141,11 @@
 #
 # 3. Testar acesso remoto (R):
 #    library(arrow)
-#    ds <- open_dataset("s3://healthbr-data/sipni/microdados/")
+#    # Abra um ano: é mais rápido, e a pasta raiz também contém um README.md
+#    ds <- open_dataset("s3://healthbr-data/sipni/microdados/ano=2024/")
 #    ds |>
-#      filter(ano == "2024", mes == "01", uf == "AC") |>
-#      count(ds_vacina) |>
+#      filter(mes == 1, uf == "AC") |>
+#      count(ds_nome) |>
 #      collect()
 #
 # =============================================================================

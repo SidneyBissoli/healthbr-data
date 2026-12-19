@@ -61,6 +61,21 @@ uma dose aplicada.
 | **Formato** | Apache Parquet, particionado por `ano/mes/uf` |
 | **Atualização** | Mensal |
 
+> **Meses incompletos na fonte.** Publicamos o que o Ministério publica, e os
+> arquivos dele têm doses faltando, em todas as UFs, nestes meses:
+>
+> | Mês | O que falta | Alternativa |
+> |-----|-------------|-------------|
+> | Junho/2020 | cerca de metade das doses, pelo TabNet | nenhuma: o CSV também está incompleto |
+> | Dezembro/2020 | cerca de metade das doses, pelo TabNet | nenhuma |
+> | Agosto/2021 | 39% das doses de COVID-19, pelo painel do Ministério | nenhuma |
+> | Maio/2025 | 82% das doses (5,9 de 32,7 milhões de registros) | o CSV do OpenDATASUS está completo |
+>
+> Nos demais meses, de 2021 em diante, as doses ficam a cerca de 2% das do painel
+> de vacinação do Ministério. As outras vacinas em 2020 a 2022 não batem com o
+> TabNet. [Tabelas por UF e por vacina](https://sidneybissoli.github.io/healthbR/articles/sipni-agreement.html)
+> (em inglês; situação em 19/12/2026).
+
 > Para documentação completa em português, consulte o
 > [repositório do projeto](https://github.com/SidneyBissoli/healthbr-data).
 
@@ -82,12 +97,13 @@ Sys.setenv(
   AWS_DEFAULT_REGION    = "auto"
 )
 
-ds <- open_dataset("s3://healthbr-data/sipni/microdados/", format = "parquet")
+# Open one year: it is faster, and the root folder also holds a README.md
+ds <- open_dataset("s3://healthbr-data/sipni/microdados/ano=2024/")
 
 # Example: vaccines administered in Acre, January 2024
 ds |>
-  filter(ano == "2024", mes == "01", uf == "AC") |>
-  count(ds_vacina) |>
+  filter(mes == 1, uf == "AC") |>
+  count(ds_nome) |>
   collect()
 ```
 
@@ -105,14 +121,15 @@ s3 = fs.S3FileSystem(
 )
 
 dataset = pds.dataset(
-    "healthbr-data/sipni/microdados/",
+    # Open one year: it is faster, and the root folder also holds a README.md
+    "healthbr-data/sipni/microdados/ano=2024/",
     filesystem=s3,
     format="parquet",
     partitioning="hive"
 )
 
 table = dataset.to_table(
-    filter=(pds.field("ano") == "2024") & (pds.field("uf") == "AC")
+    filter=(pds.field("mes") == 1) & (pds.field("uf") == "AC")
 )
 print(table.to_pandas().head())
 ```
@@ -152,9 +169,9 @@ and race/ethnicity codes. Key variables include:
 |----------|-------------|
 | `dt_vacina` | Vaccination date (YYYY-MM-DD) |
 | `co_vacina` | Immunobiological code |
-| `ds_vacina` | Immunobiological description |
+| `ds_nome` | Immunobiological description |
 | `co_dose_vacina` | Dose code (1st, 2nd, 3rd, booster, etc.) |
-| `ds_dose_vacina` | Dose description |
+| `ds_tipo_dose` | Dose description |
 | `sg_uf_estabelecimento` | State of the health facility (partition key `uf`) |
 | `co_municipio_estabelecimento` | IBGE municipality code of the facility (6 digits) |
 | `co_cnes_estabelecimento` | CNES health facility code |
@@ -222,9 +239,23 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
    be counted twice.** In the four state-months we compared (2021–2023), over 99%
    of the COVID-19 doses here have the same `co_documento` in `sipni-covid`. For
    routine vaccination only, drop the COVID-19 vaccines by `sg_imunobiologico`.
-7. **May 2025 shrank at the source.** The file republished on 2026-08-15 has 5.9
-   million records; the previous version had about 31 million. We publish what
-   the Ministry serves.
+7. **Four months are incomplete at the source.** We publish what the Ministry
+   serves, and its files lack doses, in every state, in these months:
+
+   | Month | What is missing | Alternative |
+   |-------|-----------------|-------------|
+   | June 2020 | about half of the doses, judging by TabNet | none: the CSV is short too |
+   | December 2020 | about half of the doses, judging by TabNet | none |
+   | August 2021 | 39% of the COVID-19 doses of the Ministry's panel | none |
+   | May 2025 | 82% of the doses (5.9 of 32.7 million records) | the OpenDATASUS CSV is complete |
+
+   The May 2025 file shrank when it was republished on 2026-08-15.
+8. **Agreement with the official tabulations.** In the other months from 2021 on,
+   the doses are within about 2% of the Ministry's vaccination panel, which leaves
+   out doses copied from a vaccination card (`co_origem_registro == "01"`). Some
+   doses are recorded twice. The other vaccines in 2020–2022 do not match TabNet.
+   [Tables by state and vaccine](https://sidneybissoli.github.io/healthbR/articles/sipni-agreement.html),
+   as of 2026-12-19.
 
 ## Citation
 
@@ -246,4 +277,4 @@ arrow::read_parquet("part-0.parquet", as_data_frame = FALSE)$metadata$healthbr
 
 ---
 
-*Last updated: 2026-02-28*
+*Last updated: 2026-12-19*

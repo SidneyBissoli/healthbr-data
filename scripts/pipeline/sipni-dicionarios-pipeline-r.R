@@ -55,8 +55,10 @@ cat("Download complete.\n\n")
 
 # --- Step 2: Parse .cnv format ---
 # TabWin proprietary fixed-width format:
-#   Line 1: N_ENTRIES FIELD_WIDTH [FLAGS]
-#   Data:   [5 spaces][CODE][2 spaces][LABEL padded][SOURCE_CODES]
+#   Line 1: N_ENTRIES SOURCE_CODE_WIDTH [FLAGS]
+#   Data:   columns 1-7 CODE (right-aligned), 10-59 LABEL, 61 on SOURCE_CODES
+#   Split by position, never by the width of the gap: a 50-character label
+#   leaves a single space before the codes (IMUNO.CNV, IGHVZ).
 # Encoding: Latin-1
 
 parse_cnv <- function(filepath) {
@@ -73,18 +75,10 @@ parse_cnv <- function(filepath) {
   data_lines <- data_lines[nchar(trimws(data_lines)) > 0]
   
   results <- lapply(data_lines, function(line) {
-    code <- trimws(substr(line, 6, 5 + field_width))
-    rest <- trimws(substr(line, 5 + field_width + 1, nchar(line)))
-    
-    m <- gregexpr("\\s{2,}", rest)[[1]]
-    if (length(m) > 0 && m[1] > 0) {
-      last_gap <- m[length(m)]
-      label <- trimws(substr(rest, 1, last_gap - 1))
-      source_codes <- trimws(substr(rest, last_gap, nchar(rest)))
-    } else {
-      label <- rest
-      source_codes <- NA_character_
-    }
+    code <- trimws(substr(line, 1, 7))
+    label <- trimws(substr(line, 10, 59))
+    source_codes <- trimws(substr(line, 61, nchar(line)))
+    if (!nzchar(source_codes)) source_codes <- NA_character_
     
     list(code = code, label = label, source_codes = source_codes)
   })
@@ -146,7 +140,7 @@ cat("\n=== Step 5: Validate ===\n")
 
 for (pq in list.files(DIR_OUT, "\\.parquet$", full.names = TRUE)) {
   df <- arrow::read_parquet(pq)
-  has_bad_encoding <- any(grepl("\xc3", unlist(df), fixed = TRUE))
+  has_bad_encoding <- !all(validUTF8(na.omit(unlist(df))))
   cat(sprintf("  %-20s %3d rows  encoding_ok: %s\n", basename(pq), nrow(df), !has_bad_encoding))
 }
 

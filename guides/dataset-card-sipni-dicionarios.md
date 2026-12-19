@@ -57,6 +57,16 @@ Inclui 6 dicionários em Parquet e os 18 arquivos originais (.cnv/.dbf) do DATAS
 | **Formato** | Apache Parquet (convertido, UTF-8) + original .cnv/.dbf (Latin-1) |
 | **Atualização** | Estático (fonte datada de maio/2019) |
 
+> **Códigos sem nome nas doses, 2004 a 2016.** Os códigos 73, 74, 75, 80, 95,
+> 98, X150 a X158, X160 e XX, e as linhas sem código, não estão no dicionário de
+> vacinas (`imuno.parquet`) porque são subtotais: repetem doses contadas em
+> outras linhas. Retire essas linhas antes de somar `QT_DOSE`.
+>
+> **Correção em 19/12/2026.** O código 30 (imunoglobulina anti-varicela zóster)
+> estava vazio em `imuno.parquet`, com o "30" no fim do nome. Com o arquivo antigo,
+> o dplyr dava esse nome às linhas sem código. Baixe-o de novo se a sua cópia é
+> anterior.
+
 > Para documentação completa em português, consulte o
 > [repositório do projeto](https://github.com/SidneyBissoli/healthbr-data).
 
@@ -98,8 +108,9 @@ imuno_expanded <- imuno |>
   tidyr::separate_rows(source_codes, sep = ",") |>
   rename(IMUNO = source_codes)
 
+# inner_join drops the subtotal rows of 2004-2016 (see "Codes with no label")
 doses_decoded <- doses_sp_2019 |>
-  left_join(imuno_expanded, by = "IMUNO")
+  inner_join(imuno_expanded, by = "IMUNO")
 ```
 
 ### Python (PyArrow)
@@ -192,6 +203,19 @@ Examples from `imuno.parquet`:
 | Hepatite A (HA) | 88,45 | Both codes 88 and 45 decode to Hepatite A |
 | Hepatite B (HB) | 08,82 | Both codes 08 and 82 decode to Hepatite B |
 
+### Codes with no label
+
+`imuno.parquet` has every code of the Ministry's `IMUNO.CNV`. The aggregated
+doses of 2004–2016 also have rows with other codes, or with no code. They are
+subtotals that repeat doses counted in other rows: **remove them before adding
+up `QT_DOSE`**.
+
+| `IMUNO` | Years | In the Ministry's files |
+|---------|-------|-------------------------|
+| 73, 74, 75, 80, 95, 98 | 2004–2015 | Only in the coverage groups (`COBIMU*.CNV`, `IMUNOTC.CNV`) |
+| X150 to X158, X160, XX | 2016 | In none of the `.CNV` files |
+| empty | 2013–2016 | — |
+
 ## Source and processing
 
 **Original source:** `ftp://ftp.datasus.gov.br/dissemin/publicos/PNI/AUXILIARES/`
@@ -203,13 +227,19 @@ converted. No values were modified — all labels and codes are published
 exactly as provided by the Ministry of Health. Original files are
 preserved in the `originais/` subfolder.
 
+**Correction, 2026-12-19:** `imuno.parquet` had no `source_codes` for "Imunoglobulina
+humana anti-Varicela Zóster (IGHVZ)", and its label ended in "30", which is the
+code. With the old file, code 30 had no label, and dplyr joins gave this label to
+the rows with no code. Download the file again if your copy is older. No other
+row of it changed.
+
 ## .cnv format reference
 
 The .cnv format is a proprietary fixed-width text format used by DATASUS's
 TabWin software:
 
 - **Line 1 (header):** `N_ENTRIES FIELD_WIDTH [FLAGS]`
-- **Data lines:** positional — code at fixed offset, label padded with spaces, source codes at end
+- **Data lines:** positional — code at fixed offset, label padded to 50 characters, source codes at end
 - **Encoding:** Latin-1 (ISO 8859-1)
 
 ## Related datasets

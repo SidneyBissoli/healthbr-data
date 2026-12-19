@@ -96,7 +96,8 @@ Sys.setenv(
   AWS_DEFAULT_REGION    = "auto"
 )
 
-ds <- open_dataset("s3://healthbr-data/[R2_PREFIX]/", format = "parquet")
+# Open one year: it is faster, and the root folder also holds a README.md
+ds <- open_dataset("s3://healthbr-data/[R2_PREFIX]/ano=[EXAMPLE_YEAR]/")
 
 # Example: [EXAMPLE_DESCRIPTION]
 ds |>
@@ -119,7 +120,8 @@ s3 = fs.S3FileSystem(
 )
 
 dataset = pds.dataset(
-    "healthbr-data/[R2_PREFIX]/",
+    # Open one year: it is faster, and the root folder also holds a README.md
+    "healthbr-data/[R2_PREFIX]/ano=[EXAMPLE_YEAR]/",
     filesystem=s3,
     format="parquet",
     partitioning="hive"

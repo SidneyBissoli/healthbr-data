@@ -87,9 +87,10 @@ print(dose)
 
 # Example: decode IMUNO field in aggregated doses
 library(dplyr)
-doses_data <- open_dataset("s3://healthbr-data/sipni/agregados/doses/")
+# Open one year: it is faster, and the root folder also holds a README.md
+doses_data <- open_dataset("s3://healthbr-data/sipni/agregados/doses/ano=2019/")
 doses_sp_2019 <- doses_data |>
-  filter(ano == "2019", uf == "SP") |>
+  filter(uf == "SP") |>
   collect()
 
 # Expand source_codes for join
@@ -240,4 +241,4 @@ TabWin software:
 
 ---
 
-*Last updated: 2026-03-07*
+*Last updated: 2026-12-19*

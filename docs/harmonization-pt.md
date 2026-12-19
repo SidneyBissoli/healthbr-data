@@ -17,8 +17,8 @@ O projeto integra duas fontes com estruturas incompatíveis:
 |---------------------|-----------------------------------------------|--------------------------------------------------|
 | **Origem**          | .dbf no FTP do DATASUS                        | JSON no S3 do OpenDATASUS                        |
 | **Granularidade**   | 1 linha = total de doses (município × vacina × dose × faixa) | 1 linha = 1 dose aplicada a 1 indivíduo   |
-| **Cód. vacina**     | `IMUNO` (IMUNO.CNV, 85 vacinas individuais)   | `co_vacina` / `ds_vacina`                        |
-| **Cód. dose**       | `DOSE` (DOSE.CNV: 01=D1, 02=D2, etc.)        | `co_dose_vacina` / `ds_dose_vacina`              |
+| **Cód. vacina**     | `IMUNO` (IMUNO.CNV, 85 vacinas individuais)   | `co_vacina` / `ds_nome`                          |
+| **Cód. dose**       | `DOSE` (DOSE.CNV: 01=D1, 02=D2, etc.)        | `co_dose_vacina` / `ds_tipo_dose`                |
 | **Faixa etária**    | `FX_ETARIA` (FXET.CNV, faixas pré-definidas) | `nu_idade_paciente` (idade exata em dias/meses/anos) |
 | **Município**       | `MUNIC` (7 dígitos pré-2013, 6 pós-2013)     | `co_municipio_estabelecimento` (6 dígitos)       |
 | **Cobertura**       | Pré-calculada pelo MS (arquivos CPNI)         | Calculada por nós (microdados + denominador)     |
@@ -78,19 +78,20 @@ análogos ao IMUNO.CNV. Para calcular cobertura a partir dos microdados,
 
 ### 2.4 Códigos `co_vacina` nos microdados (2020+)
 
-Os microdados incluem pares `co_vacina` (código numérico) e `ds_vacina`
+Os microdados incluem pares `co_vacina` (código numérico) e `ds_nome`
 (descrição textual). Exemplos conhecidos:
 
 > [TODO] Extrair a lista completa de valores únicos de `co_vacina` ×
-> `ds_vacina` dos microdados (todos os meses de 2020 a 2025). Este é o
+> `ds_nome` dos microdados (todos os meses de 2020 a 2025). Este é o
 > passo essencial para construir a tabela de-para com IMUNO.CNV.
 >
 > **Método sugerido:**
 > ```r
 > library(arrow)
-> ds <- open_dataset("s3://healthbr-data/sipni/microdados/")
+> # um ano por vez: a pasta raiz também contém um README.md
+> ds <- open_dataset("s3://healthbr-data/sipni/microdados/ano=2024/")
 > ds |>
->   distinct(co_vacina, ds_vacina) |>
+>   distinct(co_vacina, ds_nome) |>
 >   collect() |>
 >   arrange(co_vacina)
 > ```
@@ -100,7 +101,7 @@ Os microdados incluem pares `co_vacina` (código numérico) e `ds_vacina`
 > [TODO] Este é o mapeamento central do documento. Requer:
 >
 > 1. Lista completa de IMUNO.CNV (85 códigos)
-> 2. Lista completa de `co_vacina` × `ds_vacina` dos microdados
+> 2. Lista completa de `co_vacina` × `ds_nome` dos microdados
 > 3. Correspondência por descrição e/ou componente antigênico
 >
 > **Hipótese a testar:** Os códigos `co_vacina` dos microdados são os
@@ -108,7 +109,7 @@ Os microdados incluem pares `co_vacina` (código numérico) e `ds_vacina`
 > é necessário construir de-para por nome/componente.
 >
 > **Estratégia de investigação:**
-> - Baixar amostra de microdados e extrair `co_vacina` × `ds_vacina`
+> - Baixar amostra de microdados e extrair `co_vacina` × `ds_nome`
 > - Comparar com IMUNO.CNV decodificado
 > - Verificar se há correspondência numérica ou apenas semântica
 
@@ -216,14 +217,14 @@ permanece em todas as eras.
 
 ### 3.2 Sistema de códigos de dose nos microdados
 
-Os microdados usam os campos `co_dose_vacina` e `ds_dose_vacina`:
+Os microdados usam os campos `co_dose_vacina` e `ds_tipo_dose`:
 
 > [TODO] Extrair lista completa de valores únicos de `co_dose_vacina` ×
-> `ds_dose_vacina` dos microdados. Método:
+> `ds_tipo_dose` dos microdados. Método:
 >
 > ```r
 > ds |>
->   distinct(co_dose_vacina, ds_dose_vacina) |>
+>   distinct(co_dose_vacina, ds_tipo_dose) |>
 >   collect() |>
 >   arrange(co_dose_vacina)
 > ```
@@ -612,10 +613,10 @@ eram possíveis com os dados históricos:
 
 | #  | TODO                                                                 | Método                              |
 |:--:|----------------------------------------------------------------------|-------------------------------------|
-| 1  | Extrair lista completa `co_vacina` × `ds_vacina` dos microdados     | Query Arrow nos Parquets do R2      |
+| 1  | Extrair lista completa `co_vacina` × `ds_nome` dos microdados       | Query Arrow nos Parquets do R2      |
 | 2  | Publicar tabela completa decodificada de IMUNO.CNV (85 códigos)     | Parsear .cnv do FTP                 |
 | 3  | Construir tabela de-para IMUNO.CNV ↔ `co_vacina`                   | Cruzar #1 e #2 por descrição        |
-| 4  | Extrair lista completa `co_dose_vacina` × `ds_dose_vacina`          | Query Arrow nos Parquets do R2      |
+| 4  | Extrair lista completa `co_dose_vacina` × `ds_tipo_dose`            | Query Arrow nos Parquets do R2      |
 | 5  | Construir tabela de-para DOSE.CNV ↔ `co_dose_vacina`               | Cruzar DOSE.CNV com #4              |
 | 6  | Investigar formato de `nu_idade_paciente`                            | Análise de distribuição de valores  |
 | 7  | Publicar tabela completa de IMUNOCOB.DBF (26 indicadores)           | Parsear .dbf do FTP                 |

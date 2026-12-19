@@ -69,10 +69,10 @@ NOMES_COLUNAS <- c(
   # --- Vacinação (12 campos) ---
   "co_troca_documento",                  # 21 | Documento substituído/alterado
   "co_vacina",                           # 22 | Código vacina (imunobiológico)
-  "sg_vacina",                           # 23 | Sigla vacina
+  "sg_imunobiologico",                   # 23 | Sigla vacina
   "dt_vacina",                           # 24 | Data vacinação (YYYY-MM-DD)
   "co_dose_vacina",                      # 25 | Código dose
-  "ds_dose_vacina",                      # 26 | Descrição dose
+  "ds_tipo_dose",                        # 26 | Descrição dose
   "co_local_aplicacao",                  # 27 | Código local aplicação
   "ds_local_aplicacao",                  # 28 | Descrição local aplicação
   "co_via_administracao",                # 29 | Código via administração
@@ -88,17 +88,17 @@ NOMES_COLUNAS <- c(
   
   # --- Estratégia/Grupo (8 campos) ---
   "co_estrategia_vacinacao",             # 37 | Código estratégia
-  "ds_estrategia_vacinacao",             # 38 | Descrição estratégia
+  "no_estrategia",                       # 38 | Descrição estratégia
   "co_origem_registro",                  # 39 | Código transcrição
   "ds_origem_registro",                  # 40 | Descrição transcrição
   "co_vacina_grupo_atendimento",         # 41 | Código grupo atendimento
-  "ds_vacina_grupo_atendimento",         # 42 | Descrição grupo atendimento
-  "co_vacina_categoria_atendimento",     # 43 | Código categoria
-  "ds_vacina_categoria_atendimento",     # 44 | Descrição categoria
+  "no_grupo_atendimento",                # 42 | Descrição grupo atendimento
+  "co_categoria",                        # 43 | Código categoria
+  "ds_categoria",                        # 44 | Descrição categoria
   
   # --- Fabricante/Vacina (2 campos) ---
   "co_vacina_fabricante",                # 45 | Código fabricante
-  "ds_vacina",                           # 46 | Descrição vacina
+  "ds_nome",                             # 46 | Descrição vacina
   
   # --- Condição maternal (1 campo) ---
   "ds_condicao_maternal",                # 47 | Descrição condição maternal
@@ -183,10 +183,10 @@ cat("========== ESTRUTURA ==========\n")
 glimpse(amostra)
 
 cat("\n========== VACINAS MAIS FREQUENTES ==========\n")
-amostra |> count(ds_vacina, sort = TRUE) |> print(n = 20)
+amostra |> count(ds_nome, sort = TRUE) |> print(n = 20)
 
 cat("\n========== DOSES ==========\n")
-amostra |> count(ds_dose_vacina, sort = TRUE) |> print(n = 10)
+amostra |> count(ds_tipo_dose, sort = TRUE) |> print(n = 10)
 
 cat("\n========== SEXO ==========\n")
 amostra |> count(tp_sexo_paciente, sort = TRUE) |> print()

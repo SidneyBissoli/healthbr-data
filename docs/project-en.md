@@ -406,7 +406,7 @@ Planned exceptions (future typing in the R package):
 ### Code/description pairs
 
 The Ministry publishes microdata with column pairs (e.g., `co_vacina` +
-`ds_vacina`, `co_dose_vacina` + `ds_dose_vacina`). Data is published
+`ds_nome`, `co_dose_vacina` + `ds_tipo_dose`). Data is published
 exactly as the Ministry provides — without transformations.
 
 ### Official typo
@@ -433,12 +433,15 @@ positional mapping. Total columns in the files: **56** in both formats
 
 ### Complete mapping (position → official name, 56 columns)
 
+These are the names in the files. The Ministry's PDF dictionary uses other
+names for seven fields (23, 26, 38, 42, 43, 44 and 46).
+
 ```
  1  co_documento                        22  co_vacina
- 2  co_paciente                         23  sg_vacina
+ 2  co_paciente                         23  sg_imunobiologico
  3  tp_sexo_paciente                    24  dt_vacina
  4  co_raca_cor_paciente                25  co_dose_vacina
- 5  no_raca_cor_paciente                26  ds_dose_vacina
+ 5  no_raca_cor_paciente                26  ds_tipo_dose
  6  co_municipio_paciente               27  co_local_aplicacao
  7  co_pais_paciente                    28  ds_local_aplicacao
  8  no_municipio_paciente               29  co_via_administracao
@@ -450,15 +453,15 @@ positional mapping. Total columns in the files: **56** in both formats
 14  co_etnia_indigena_paciente          35  ds_sistema_origem
 15  co_cnes_estabelecimento             36  st_documento
 16  no_razao_social_estabelecimento     37  co_estrategia_vacinacao
-17  no_fantasia_estalecimento (typo)    38  ds_estrategia_vacinacao
+17  no_fantasia_estalecimento (typo)    38  no_estrategia
 18  co_municipio_estabelecimento        39  co_origem_registro
 19  no_municipio_estabelecimento        40  ds_origem_registro
 20  sg_uf_estabelecimento               41  co_vacina_grupo_atendimento
-21  co_troca_documento                  42  ds_vacina_grupo_atendimento
-                                        43  co_vacina_categoria_atendimento
-                                        44  ds_vacina_categoria_atendimento
+21  co_troca_documento                  42  no_grupo_atendimento
+                                        43  co_categoria
+                                        44  ds_categoria
                                         45  co_vacina_fabricante
-                                        46  ds_vacina
+                                        46  ds_nome
                                         47  ds_condicao_maternal
                                         48  co_tipo_estabelecimento
                                         49  ds_tipo_estabelecimento
@@ -702,7 +705,7 @@ coverage calculated for ~2010-2012.
 - **Age group:** aggregated data has pre-defined groups; microdata has exact
   age (`nu_idade_paciente`), which needs to be recategorized.
 - **Dose type:** aggregated data uses numeric codes (01=D1, 02=D2...);
-  microdata has `co_dose_vacina` and `ds_dose_vacina` with different values.
+  microdata has `co_dose_vacina` and `ds_tipo_dose` with different values.
 
 ### What does not exist in aggregated data
 
@@ -725,7 +728,7 @@ extraction and possible revisions to the denominators.
 
 **Microdata (2020+):** published exactly as the Ministry provides. The
 Ministry already includes code/description pairs (e.g., `co_vacina` /
-`ds_vacina`). Only changes: format (JSON → Parquet), partitioning by
+`ds_nome`). Only changes: format (JSON → Parquet), partitioning by
 year/month/state.
 
 **Aggregated (1994-2019):** published with raw codes from the .dbf files.

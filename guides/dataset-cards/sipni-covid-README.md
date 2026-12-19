@@ -83,11 +83,12 @@ Sys.setenv(
   AWS_DEFAULT_REGION    = "auto"
 )
 
-ds <- open_dataset("s3://healthbr-data/sipni/covid/microdados/", format = "parquet")
+# Open one year: it is faster, and the root folder also holds a README.md
+ds <- open_dataset("s3://healthbr-data/sipni/covid/microdados/ano=2021/")
 
 # Example: COVID vaccines in São Paulo, March 2021
 ds |>
-  filter(ano == "2021", mes == "03", uf == "SP") |>
+  filter(mes == 3, uf == "SP") |>
   count(vacina_nome) |>
   collect()
 ```
@@ -106,14 +107,15 @@ s3 = fs.S3FileSystem(
 )
 
 dataset = pds.dataset(
-    "healthbr-data/sipni/covid/microdados/",
+    # Open one year: it is faster, and the root folder also holds a README.md
+    "healthbr-data/sipni/covid/microdados/ano=2021/",
     filesystem=s3,
     format="parquet",
     partitioning="hive"
 )
 
 table = dataset.to_table(
-    filter=(pds.field("ano") == "2021") & (pds.field("uf") == "SP")
+    filter=(pds.field("mes") == 3) & (pds.field("uf") == "AC")
 )
 print(table.to_pandas().head())
 ```

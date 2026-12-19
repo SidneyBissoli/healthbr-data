@@ -85,11 +85,12 @@ Sys.setenv(
   AWS_DEFAULT_REGION    = "auto"
 )
 
-ds <- open_dataset("s3://healthbr-data/sipni/agregados/cobertura/", format = "parquet")
+# Open one year: it is faster, and the root folder also holds a README.md
+ds <- open_dataset("s3://healthbr-data/sipni/agregados/cobertura/ano=2015/")
 
 # Example: coverage indicators in São Paulo, 2015
 ds |>
-  filter(ano == "2015", uf == "SP") |>
+  filter(uf == "SP") |>
   head(20) |>
   collect()
 ```
@@ -108,14 +109,15 @@ s3 = fs.S3FileSystem(
 )
 
 dataset = pds.dataset(
-    "healthbr-data/sipni/agregados/cobertura/",
+    # Open one year: it is faster, and the root folder also holds a README.md
+    "healthbr-data/sipni/agregados/cobertura/ano=2015/",
     filesystem=s3,
     format="parquet",
     partitioning="hive"
 )
 
 table = dataset.to_table(
-    filter=(pds.field("ano") == "2015") & (pds.field("uf") == "SP")
+    filter=pds.field("uf") == "SP"
 )
 print(table.to_pandas().head())
 ```
@@ -234,4 +236,4 @@ CSV's git log. Full policy and audit recipe:
 
 ---
 
-*Last updated: 2026-02-28*
+*Last updated: 2026-12-19*

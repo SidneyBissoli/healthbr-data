@@ -201,7 +201,7 @@ if (!is.null(json_data) && !is.null(csv_linhas)) {
               "co_cnes_estabelecimento", "co_municipio_estabelecimento",
               "co_vacina", "co_dose_vacina",
               "co_estrategia_vacinacao", "co_vacina_grupo_atendimento",
-              "co_vacina_categoria_atendimento", "co_vacina_fabricante",
+              "co_categoria", "co_vacina_fabricante",
               "nu_idade_paciente", "dt_vacina", "dt_nascimento_paciente")
 
   for (campo in campos) {

@@ -8,7 +8,7 @@ Script para a VPS Hetzner. Faz duas coisas:
            (IMUNO.CNV, DOSE.CNV, FXET.CNV, IMUNOCOB.DBF)
 
   PARTE 2: Extrai valores únicos dos microdados no R2
-           (co_vacina × ds_vacina, co_dose_vacina × ds_dose_vacina,
+           (co_vacina × ds_nome, co_dose_vacina × ds_tipo_dose,
             nu_idade_paciente, co_estrategia_vacinacao)
 
 Resultado: 6 CSVs prontos para construir as tabelas de-para do
@@ -320,11 +320,11 @@ def extrair_valores_microdados():
 
     # Campos que precisamos extrair valores únicos
     campos_interesse = [
-        "co_vacina", "ds_vacina",
-        "co_dose_vacina", "ds_dose_vacina",
+        "co_vacina", "ds_nome",
+        "co_dose_vacina", "ds_tipo_dose",
         "nu_idade_paciente",
-        "co_estrategia_vacinacao", "ds_estrategia_vacinacao",
-        "sg_vacina",
+        "co_estrategia_vacinacao", "no_estrategia",
+        "sg_imunobiologico",
     ]
 
     # Meses amostrais (espalhados pela série para capturar variação)
@@ -364,7 +364,7 @@ def extrair_valores_microdados():
 
     # Baixar e processar amostras
     todos_valores = {campo: set() for campo in campos_interesse}
-    # Para co_vacina × ds_vacina, queremos o par
+    # Para co_vacina × ds_nome, queremos o par
     pares_vacina = set()
     pares_dose = set()
     pares_estrategia = set()
@@ -428,36 +428,36 @@ def extrair_valores_microdados():
                     vals = df[campo].drop_nulls().unique().to_list()
                     todos_valores[campo].update(str(v) for v in vals)
 
-                # Pares co_vacina × ds_vacina
-                if "co_vacina" in colunas_para_ler and "ds_vacina" in colunas_para_ler:
-                    pares = (df.select(["co_vacina", "ds_vacina"])
+                # Pares co_vacina × ds_nome
+                if "co_vacina" in colunas_para_ler and "ds_nome" in colunas_para_ler:
+                    pares = (df.select(["co_vacina", "ds_nome"])
                              .drop_nulls()
                              .unique()
                              .to_dicts())
                     for p in pares:
-                        pares_vacina.add((str(p["co_vacina"]), str(p["ds_vacina"])))
+                        pares_vacina.add((str(p["co_vacina"]), str(p["ds_nome"])))
 
-                # Pares co_dose_vacina × ds_dose_vacina
-                if "co_dose_vacina" in colunas_para_ler and "ds_dose_vacina" in colunas_para_ler:
-                    pares = (df.select(["co_dose_vacina", "ds_dose_vacina"])
+                # Pares co_dose_vacina × ds_tipo_dose
+                if "co_dose_vacina" in colunas_para_ler and "ds_tipo_dose" in colunas_para_ler:
+                    pares = (df.select(["co_dose_vacina", "ds_tipo_dose"])
                              .drop_nulls()
                              .unique()
                              .to_dicts())
                     for p in pares:
                         pares_dose.add((str(p["co_dose_vacina"]),
-                                        str(p["ds_dose_vacina"])))
+                                        str(p["ds_tipo_dose"])))
 
                 # Pares estratégia
-                if "co_estrategia_vacinacao" in colunas_para_ler and "ds_estrategia_vacinacao" in colunas_para_ler:
+                if "co_estrategia_vacinacao" in colunas_para_ler and "no_estrategia" in colunas_para_ler:
                     pares = (df.select(["co_estrategia_vacinacao",
-                                        "ds_estrategia_vacinacao"])
+                                        "no_estrategia"])
                              .drop_nulls()
                              .unique()
                              .to_dicts())
                     for p in pares:
                         pares_estrategia.add(
                             (str(p["co_estrategia_vacinacao"]),
-                             str(p["ds_estrategia_vacinacao"])))
+                             str(p["no_estrategia"])))
 
                 # Distribuição de nu_idade_paciente (top 100)
                 if "nu_idade_paciente" in colunas_para_ler:
@@ -490,25 +490,25 @@ def extrair_valores_microdados():
 
     # 1. Pares vacina
     if pares_vacina:
-        registros = sorted([{"co_vacina": c, "ds_vacina": d}
+        registros = sorted([{"co_vacina": c, "ds_nome": d}
                             for c, d in pares_vacina],
                            key=lambda x: x["co_vacina"])
         salvar_csv(registros, DIR_SAIDA / "microdados_vacinas.csv")
-        print(f"\n  co_vacina × ds_vacina: {len(registros)} pares únicos")
+        print(f"\n  co_vacina × ds_nome: {len(registros)} pares únicos")
         for r in registros[:10]:
-            print(f"    {r['co_vacina']:>6} = {r['ds_vacina']}")
+            print(f"    {r['co_vacina']:>6} = {r['ds_nome']}")
         if len(registros) > 10:
             print(f"    ... (+{len(registros) - 10})")
 
     # 2. Pares dose
     if pares_dose:
-        registros = sorted([{"co_dose_vacina": c, "ds_dose_vacina": d}
+        registros = sorted([{"co_dose_vacina": c, "ds_tipo_dose": d}
                             for c, d in pares_dose],
                            key=lambda x: x["co_dose_vacina"])
         salvar_csv(registros, DIR_SAIDA / "microdados_doses.csv")
-        print(f"\n  co_dose_vacina × ds_dose_vacina: {len(registros)} pares únicos")
+        print(f"\n  co_dose_vacina × ds_tipo_dose: {len(registros)} pares únicos")
         for r in registros:
-            print(f"    {r['co_dose_vacina']:>6} = {r['ds_dose_vacina']}")
+            print(f"    {r['co_dose_vacina']:>6} = {r['ds_tipo_dose']}")
 
     # 3. Pares estratégia
     if pares_estrategia:
@@ -557,14 +557,14 @@ def extrair_valores_microdados():
                 if count > 0:
                     print(f"    {faixa}: {count} valores")
 
-    # 5. sg_vacina (siglas)
-    if todos_valores.get("sg_vacina"):
-        registros = sorted([{"sg_vacina": v}
-                            for v in todos_valores["sg_vacina"]])
+    # 5. sg_imunobiologico (siglas)
+    if todos_valores.get("sg_imunobiologico"):
+        registros = [{"sg_imunobiologico": v}
+                     for v in sorted(todos_valores["sg_imunobiologico"])]
         salvar_csv(registros, DIR_SAIDA / "microdados_siglas_vacina.csv")
-        print(f"\n  sg_vacina: {len(registros)} siglas únicas")
+        print(f"\n  sg_imunobiologico: {len(registros)} siglas únicas")
         for r in registros[:20]:
-            print(f"    {r['sg_vacina']}")
+            print(f"    {r['sg_imunobiologico']}")
 
 
 # ═════════════════════════════════════════════════════════════════════════════

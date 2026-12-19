@@ -458,7 +458,7 @@ Exceções planejadas (tipagem futura no pacote R):
 ### Pares código/descrição
 
 O Ministério publica os microdados com pares de colunas (ex: `co_vacina` +
-`ds_vacina`, `co_dose_vacina` + `ds_dose_vacina`). Os dados são publicados
+`ds_nome`, `co_dose_vacina` + `ds_tipo_dose`). Os dados são publicados
 exatamente como o Ministério fornece — sem transformações.
 
 ### Typo oficial
@@ -484,12 +484,15 @@ formatos (mesmos nomes, confirmado por comparação direta).
 
 ### Mapeamento completo (posição → nome oficial, 56 colunas)
 
+Estes são os nomes que estão nos arquivos. O dicionário em PDF do Ministério
+usa outros nomes em sete campos (23, 26, 38, 42, 43, 44 e 46).
+
 ```
  1  co_documento                        22  co_vacina
- 2  co_paciente                         23  sg_vacina
+ 2  co_paciente                         23  sg_imunobiologico
  3  tp_sexo_paciente                    24  dt_vacina
  4  co_raca_cor_paciente                25  co_dose_vacina
- 5  no_raca_cor_paciente                26  ds_dose_vacina
+ 5  no_raca_cor_paciente                26  ds_tipo_dose
  6  co_municipio_paciente               27  co_local_aplicacao
  7  co_pais_paciente                    28  ds_local_aplicacao
  8  no_municipio_paciente               29  co_via_administracao
@@ -501,15 +504,15 @@ formatos (mesmos nomes, confirmado por comparação direta).
 14  co_etnia_indigena_paciente          35  ds_sistema_origem
 15  co_cnes_estabelecimento             36  st_documento
 16  no_razao_social_estabelecimento     37  co_estrategia_vacinacao
-17  no_fantasia_estalecimento (typo)    38  ds_estrategia_vacinacao
+17  no_fantasia_estalecimento (typo)    38  no_estrategia
 18  co_municipio_estabelecimento        39  co_origem_registro
 19  no_municipio_estabelecimento        40  ds_origem_registro
 20  sg_uf_estabelecimento               41  co_vacina_grupo_atendimento
-21  co_troca_documento                  42  ds_vacina_grupo_atendimento
-                                        43  co_vacina_categoria_atendimento
-                                        44  ds_vacina_categoria_atendimento
+21  co_troca_documento                  42  no_grupo_atendimento
+                                        43  co_categoria
+                                        44  ds_categoria
                                         45  co_vacina_fabricante
-                                        46  ds_vacina
+                                        46  ds_nome
                                         47  ds_condicao_maternal
                                         48  co_tipo_estabelecimento
                                         49  ds_tipo_estabelecimento
@@ -750,7 +753,7 @@ nas coberturas calculadas para ~2010-2012.
 - **Faixa etária:** agregados têm faixas pré-definidas; microdados têm idade
   exata (`nu_idade_paciente`), que precisa ser recategorizada.
 - **Tipo de dose:** agregados usam códigos numéricos (01=D1, 02=D2...);
-  microdados têm `co_dose_vacina` e `ds_dose_vacina` com valores diferentes.
+  microdados têm `co_dose_vacina` e `ds_tipo_dose` com valores diferentes.
 
 ### O que não existe nos agregados
 
@@ -772,7 +775,7 @@ revisões nos denominadores.
 ### Princípio: publicar o que o Ministério publica, sem transformar
 
 **Microdados (2020+):** publicados exatamente como o Ministério fornece. O
-Ministério já inclui pares código/descrição (ex: `co_vacina` / `ds_vacina`).
+Ministério já inclui pares código/descrição (ex: `co_vacina` / `ds_nome`).
 Só muda: formato (JSON → Parquet), particionamento por ano/mês/UF.
 
 **Agregados (1994-2019):** publicados com os códigos brutos dos .dbf. Os

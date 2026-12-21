@@ -36,7 +36,7 @@ analytical access. Each row represents one administered dose.
 | **Temporal coverage** | January 2020 – present (monthly updates) |
 | **Geographic coverage** | All 5,570 Brazilian municipalities |
 | **Granularity** | Individual record (one row per administered dose) |
-| **Volume** | 1.47B+ records, COVID-19 doses included (see Known limitations) |
+| **Volume** | 1.48B+ records, COVID-19 doses included (see Known limitations) |
 | **Format** | Apache Parquet, partitioned by `ano/mes/uf` |
 | **Data types** | All fields stored as `string` (preserves leading zeros) |
 | **Update frequency** | Monthly |
@@ -57,7 +57,7 @@ uma dose aplicada.
 | **Cobertura temporal** | Janeiro/2020 – presente (atualização mensal) |
 | **Cobertura geográfica** | Todos os 5.570 municípios brasileiros |
 | **Granularidade** | Registro individual (uma linha por dose aplicada) |
-| **Volume** | 1,47 bi+ registros, incluídas doses de COVID-19: não somar com `sipni-covid`, que traz as mesmas doses |
+| **Volume** | 1,48 bi+ registros, incluídas doses de COVID-19: não somar com `sipni-covid`, que traz as mesmas doses |
 | **Formato** | Apache Parquet, particionado por `ano/mes/uf` |
 | **Atualização** | Mensal |
 

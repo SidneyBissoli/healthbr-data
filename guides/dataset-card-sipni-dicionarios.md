@@ -251,7 +251,7 @@ TabWin software:
 |---------|--------|--------:|------|
 | SI-PNI Aggregated Doses | 1994–2019 | 93M+ | [sipni-agregados-doses](https://huggingface.co/datasets/SidneyBissoli/sipni-agregados-doses) |
 | SI-PNI Aggregated Coverage | 1994–2019 | 2.8M+ | [sipni-agregados-cobertura](https://huggingface.co/datasets/SidneyBissoli/sipni-agregados-cobertura) |
-| SI-PNI Routine Vaccination | 2020–present | 1.47B+ | [sipni-microdados](https://huggingface.co/datasets/SidneyBissoli/sipni-microdados) |
+| SI-PNI Routine Vaccination | 2020–present | 1.48B+ | [sipni-microdados](https://huggingface.co/datasets/SidneyBissoli/sipni-microdados) |
 | SI-PNI COVID-19 Vaccination | 2021–present | 608M+ | [sipni-covid](https://huggingface.co/datasets/SidneyBissoli/sipni-covid) |
 
 ## Citation

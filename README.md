@@ -15,7 +15,7 @@ admissions) in 3 lines of R or Python code.
 
 | Dataset | R2 prefix | Records | Period | Status |
 |---------|-----------|---------|--------|--------|
-| SI-PNI Routine vaccination (microdata; from 2021 it also carries the COVID-19 doses, so do not add it to the COVID dataset) | `sipni/microdados/` | ~1.47B | 2020–present | ✅ Available |
+| SI-PNI Routine vaccination (microdata; from 2021 it also carries the COVID-19 doses, so do not add it to the COVID dataset) | `sipni/microdados/` | ~1.48B | 2020–present | ✅ Available |
 | SI-PNI COVID vaccination (microdata) | `sipni/covid/microdados/` | ~608M | 2021–present | ✅ Available |
 | SI-PNI Historical aggregates (doses) | `sipni/agregados/doses/` | ~93M | 1994–2019 | ✅ Available |
 | SI-PNI Historical aggregates (coverage) | `sipni/agregados/cobertura/` | ~2.8M | 1994–2019 | ✅ Available |
@@ -126,7 +126,7 @@ Researchers (R, Python, or any Parquet-compatible tool)
 
 ## Roadmap
 
-- ✅ Routine vaccination microdata (SI-PNI), 2020–present — 1.47B+ records
+- ✅ Routine vaccination microdata (SI-PNI), 2020–present — 1.48B+ records
 - ✅ COVID vaccination microdata (SI-PNI COVID), 2021–present — 608M+ records
 - ✅ Historical aggregated doses (SI-PNI), 1994–2019 — 93M+ records
 - ✅ Historical aggregated coverage (SI-PNI), 1994–2019 — 2.8M+ records

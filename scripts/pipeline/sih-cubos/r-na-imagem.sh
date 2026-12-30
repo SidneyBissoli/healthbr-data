@@ -9,9 +9,10 @@
 # pacotes do sistema pelo espelho apt do executor a cada job. Em 2026-10-23 e
 # em 2026-12-29 esse espelho respondeu a dezenas de kB/s e os passos passaram
 # do limite. Aqui nada vem do apt: só o que a imagem não traz é instalado, do
-# GitHub e do P3M, numa biblioteca do job que persiste entre as chamadas.
+# GitHub (instalar-do-github.R), numa biblioteca do job que persiste entre as
+# chamadas.
 # Ela entra por R_LIBS, e não por R_LIBS_USER: a imagem põe a biblioteca dela
-# (do root) na frente da do usuário, e o pak instala na primeira.
+# (do root) na frente da do usuário, e a instalação vai para a primeira.
 #
 # O contêiner roda com o usuário do executor: o que o R grava na pasta do
 # repositório continua legível e apagável pelos passos seguintes, e o git de

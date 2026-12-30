@@ -212,13 +212,12 @@ jobs:
       # build lê desde 1992. Só ele é instalado; as dependências são as da
       # imagem (refeita toda semana a partir do DESCRIPTION do healthbR), e o
       # passo carrega cada uma para cair aqui, e não no meio do build, se
-      # faltar alguma.
+      # faltar alguma. Vem do arquivo-fonte do GitHub (instalar-do-github.R),
+      # sem pak: o pak baixaria antes o índice de pacotes do P3M.
       - name: Pacotes R que a imagem não traz (healthbR do GitHub)
         timeout-minutes: 15
-        env:
-          GITHUB_PAT: ${{ github.token }}
         run: |
-          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install("SidneyBissoli/healthbR", dependencies = FALSE); for (p in c("healthbR", "arrow", "dplyr", "tidyr", "purrr", "stringr", "cli", "jsonlite", "here")) loadNamespace(p)'
+          bash $PIPE/r-na-imagem.sh Rscript $PIPE/instalar-do-github.R SidneyBissoli/healthbR arrow dplyr tidyr purrr stringr cli jsonlite here
       - name: healthbR instalado tem sih_status() e aceita 1992 (>= 0.4.0.9000)
         run: |
           bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("sih_status", asNamespace("healthbR")), 1992L %in% healthbR::sih_years("all")); cat("healthbR", as.character(packageVersion("healthbR")), "arrow", as.character(packageVersion("arrow")), "\n")'

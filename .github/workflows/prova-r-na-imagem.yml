@@ -17,7 +17,7 @@ jobs:
         env:
           GITHUB_PAT: ${{ github.token }}
         run: |
-          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install(c("SidneyBissoli/healthbR", "arrow", "dplyr", "tidyr", "purrr", "stringr", "cli", "jsonlite", "here"), upgrade = FALSE)'
+          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install("SidneyBissoli/healthbR", dependencies = FALSE); for (p in c("healthbR", "arrow", "dplyr", "tidyr", "purrr", "stringr", "cli", "jsonlite", "here")) loadNamespace(p)'
       - run: |
           bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("sih_status", asNamespace("healthbR")), 1992L %in% healthbR::sih_years("all")); cat("healthbR", as.character(packageVersion("healthbR")), "arrow", as.character(packageVersion("arrow")), "\n")'
       - run: |
@@ -37,7 +37,7 @@ jobs:
         env:
           GITHUB_PAT: ${{ github.token }}
         run: |
-          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install(c("fulvionedel/csapAIH", "arrow", "dplyr", "tidyr", "readxl", "cli", "jsonlite"), upgrade = FALSE)'
+          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install("fulvionedel/csapAIH", dependencies = FALSE); for (p in c("csapAIH", "arrow", "dplyr", "tidyr", "readxl", "cli", "jsonlite")) loadNamespace(p)'
       - run: |
           bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("ler_popbr", asNamespace("csapAIH"))); cat("csapAIH", as.character(packageVersion("csapAIH")), "arrow", as.character(packageVersion("arrow")), "readxl", as.character(packageVersion("readxl")), "\n")'
       - run: |

@@ -209,13 +209,16 @@ jobs:
       # espelho apt do executor; quando o espelho se arrasta (2026-10-23,
       # 2026-12-29) o passo passa do limite e o build cai sem defeito nenhum.
       # healthbR vem do GitHub: a versão do CRAN limita o SIH a 2008+ e o
-      # build lê desde 1992.
+      # build lê desde 1992. Só ele é instalado; as dependências são as da
+      # imagem (refeita toda semana a partir do DESCRIPTION do healthbR), e o
+      # passo carrega cada uma para cair aqui, e não no meio do build, se
+      # faltar alguma.
       - name: Pacotes R que a imagem não traz (healthbR do GitHub)
         timeout-minutes: 15
         env:
           GITHUB_PAT: ${{ github.token }}
         run: |
-          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install(c("SidneyBissoli/healthbR", "arrow", "dplyr", "tidyr", "purrr", "stringr", "cli", "jsonlite", "here"), upgrade = FALSE)'
+          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install("SidneyBissoli/healthbR", dependencies = FALSE); for (p in c("healthbR", "arrow", "dplyr", "tidyr", "purrr", "stringr", "cli", "jsonlite", "here")) loadNamespace(p)'
       - name: healthbR instalado tem sih_status() e aceita 1992 (>= 0.4.0.9000)
         run: |
           bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("sih_status", asNamespace("healthbR")), 1992L %in% healthbR::sih_years("all")); cat("healthbR", as.character(packageVersion("healthbR")), "arrow", as.character(packageVersion("arrow")), "\n")'

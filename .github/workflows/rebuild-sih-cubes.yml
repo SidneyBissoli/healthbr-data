@@ -203,34 +203,22 @@ jobs:
           (cd $PIPE && npm ci)
           (cd consumer && npm ci)
 
-      # R com binários do Posit Public Package Manager (arrow do CRAN compila
-      # ~10 min sem isso). healthbR vem do GitHub: a versão do CRAN limita o
-      # SIH a 2008+ e o build lê desde 1992.
-      # The setup steps take 20-80 s when the Ubuntu apt mirror of the
-      # runners answers; on 2026-10-23 it crawled and they hung for hours
-      # (azure.archive.ubuntu.com). Past the deadline the job fails fast
-      # and is re-run, instead of holding the PR.
-      - uses: r-lib/actions/setup-r@v2
-        timeout-minutes: 10
-        with:
-          r-version: release
-          use-public-rspm: true
-      - uses: r-lib/actions/setup-r-dependencies@v2
+      # O R roda dentro da imagem r-ci (r-na-imagem.sh): R, arrow, dplyr e as
+      # dependências do healthbR já estão nela. Até 2026-12-29 este job usava
+      # setup-r e setup-r-dependencies, que baixam pacotes do sistema pelo
+      # espelho apt do executor; quando o espelho se arrasta (2026-10-23,
+      # 2026-12-29) o passo passa do limite e o build cai sem defeito nenhum.
+      # healthbR vem do GitHub: a versão do CRAN limita o SIH a 2008+ e o
+      # build lê desde 1992.
+      - name: Pacotes R que a imagem não traz (healthbR do GitHub)
         timeout-minutes: 15
-        with:
-          packages: |
-            SidneyBissoli/healthbR
-            any::arrow
-            any::dplyr
-            any::tidyr
-            any::purrr
-            any::stringr
-            any::cli
-            any::jsonlite
-            any::here
-          install-pandoc: false
+        env:
+          GITHUB_PAT: ${{ github.token }}
+        run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install(c("SidneyBissoli/healthbR", "arrow", "dplyr", "tidyr", "purrr", "stringr", "cli", "jsonlite", "here"), upgrade = FALSE)'
       - name: healthbR instalado tem sih_status() e aceita 1992 (>= 0.4.0.9000)
-        run: Rscript -e 'stopifnot(exists("sih_status", asNamespace("healthbR")), 1992L %in% healthbR::sih_years("all")); cat("healthbR", as.character(packageVersion("healthbR")), "arrow", as.character(packageVersion("arrow")), "\n")'
+        run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("sih_status", asNamespace("healthbR")), 1992L %in% healthbR::sih_years("all")); cat("healthbR", as.character(packageVersion("healthbR")), "arrow", as.character(packageVersion("arrow")), "\n")'
 
       # O sidecar publicado do ano vai para before/ (gate 2) e para a pasta de
       # saída (rebuild-cubes.R lê dele as UFs de arquivo). Ano sem sidecar no
@@ -252,8 +240,8 @@ jobs:
         run: |
           ARGS="--years $YEARS"
           if [ -n "$INPUT_UFS" ]; then ARGS="$ARGS --ufs $INPUT_UFS"; fi
-          echo "Rscript $PIPE/rebuild-cubes.R $ARGS"
-          Rscript $PIPE/rebuild-cubes.R $ARGS
+          echo "r-na-imagem.sh Rscript $PIPE/rebuild-cubes.R $ARGS"
+          bash $PIPE/r-na-imagem.sh Rscript $PIPE/rebuild-cubes.R $ARGS
           ls -la "$SIH_CUBOS_OUT"
 
       # Gate 2: o que mudou entre o sidecar publicado e o novo, ano a ano.

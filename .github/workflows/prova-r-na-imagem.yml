@@ -1,0 +1,45 @@
+name: PROVA r-na-imagem (temporário, sai antes do merge)
+on:
+  pull_request:
+permissions:
+  contents: read
+env:
+  PIPE: scripts/pipeline/sih-cubos
+jobs:
+  cubos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SIH_CUBOS_OUT: ${{ github.workspace }}/data/sih-cubos
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pacotes
+        env:
+          GITHUB_PAT: ${{ github.token }}
+        run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install(c("SidneyBissoli/healthbR", "arrow", "dplyr", "tidyr", "purrr", "stringr", "cli", "jsonlite", "here"), upgrade = FALSE)'
+      - run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("sih_status", asNamespace("healthbR")), 1992L %in% healthbR::sih_years("all")); cat("healthbR", as.character(packageVersion("healthbR")), "arrow", as.character(packageVersion("arrow")), "\n")'
+      - run: |
+          mkdir -p "$SIH_CUBOS_OUT"
+          bash $PIPE/r-na-imagem.sh Rscript $PIPE/rebuild-cubes.R --years 1992 --ufs RR
+          ls -la "$SIH_CUBOS_OUT"
+          grep -o '"git_commit": *"[^"]*"' "$SIH_CUBOS_OUT"/sih_provenance_1992.json || grep -o 'commit[^,]*' "$SIH_CUBOS_OUT"/sih_provenance_1992.json | head -3
+          echo "dono dos arquivos:"; stat -c '%U %n' "$SIH_CUBOS_OUT"/* | head -3; touch "$SIH_CUBOS_OUT/gravavel" && rm -rf "$SIH_CUBOS_OUT"
+  populacao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      POP_OUT: ${{ github.workspace }}/data/sih-population
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pacotes
+        env:
+          GITHUB_PAT: ${{ github.token }}
+        run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install(c("fulvionedel/csapAIH", "arrow", "dplyr", "tidyr", "readxl", "cli", "jsonlite"), upgrade = FALSE)'
+      - run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("ler_popbr", asNamespace("csapAIH"))); cat("csapAIH", as.character(packageVersion("csapAIH")), "arrow", as.character(packageVersion("arrow")), "readxl", as.character(packageVersion("readxl")), "\n")'
+      - run: |
+          bash $PIPE/r-na-imagem.sh Rscript $PIPE/build-population.R --out "$POP_OUT"
+          ls -la "$POP_OUT"; grep -o '"git_commit": *"[^"]*"' "$POP_OUT/pop_provenance.json"

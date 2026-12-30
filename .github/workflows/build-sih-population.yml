@@ -78,31 +78,20 @@ jobs:
           (cd $PIPE && npm ci)
           (cd consumer && npm ci)
 
-      # R com binários do RSPM. csapAIH (ler_popbr) não está no CRAN: vem do
-      # GitHub fulvionedel/csapAIH (Imports: data.table).
-      # The setup steps take 20-80 s when the Ubuntu apt mirror of the
-      # runners answers; on 2026-10-23 it crawled and they hung for hours
-      # (azure.archive.ubuntu.com). Past the deadline the job fails fast
-      # and is re-run, instead of holding the PR.
-      - uses: r-lib/actions/setup-r@v2
-        timeout-minutes: 10
-        with:
-          r-version: release
-          use-public-rspm: true
-      - uses: r-lib/actions/setup-r-dependencies@v2
+      # O R roda dentro da imagem r-ci (r-na-imagem.sh), sem setup-r nem
+      # setup-r-dependencies: esses baixam pacotes do sistema pelo espelho apt
+      # do executor, que se arrastou em 2026-10-23 e em 2026-12-29. csapAIH
+      # (ler_popbr) não está no CRAN: vem do GitHub fulvionedel/csapAIH
+      # (Imports: data.table).
+      - name: Pacotes R que a imagem não traz (csapAIH do GitHub)
         timeout-minutes: 15
-        with:
-          packages: |
-            fulvionedel/csapAIH
-            any::arrow
-            any::dplyr
-            any::tidyr
-            any::readxl
-            any::cli
-            any::jsonlite
-          install-pandoc: false
+        env:
+          GITHUB_PAT: ${{ github.token }}
+        run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'pak::pkg_install(c("fulvionedel/csapAIH", "arrow", "dplyr", "tidyr", "readxl", "cli", "jsonlite"), upgrade = FALSE)'
       - name: csapAIH instalado tem ler_popbr()
-        run: Rscript -e 'stopifnot(exists("ler_popbr", asNamespace("csapAIH"))); cat("csapAIH", as.character(packageVersion("csapAIH")), "arrow", as.character(packageVersion("arrow")), "readxl", as.character(packageVersion("readxl")), "\n")'
+        run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("ler_popbr", asNamespace("csapAIH"))); cat("csapAIH", as.character(packageVersion("csapAIH")), "arrow", as.character(packageVersion("arrow")), "readxl", as.character(packageVersion("readxl")), "\n")'
 
       - name: Manifesto publicado (para a regra do último cubo fechado e para herdar os anos)
         run: |
@@ -114,7 +103,7 @@ jobs:
       # Gate 1 (dentro do script): 34 anos, planilha, somas, contagens.
       - name: Construir os denominadores (R)
         run: |
-          Rscript $PIPE/build-population.R --out "$POP_OUT"
+          bash $PIPE/r-na-imagem.sh Rscript $PIPE/build-population.R --out "$POP_OUT"
           ls -la "$POP_OUT"
 
       # Gate 2: nunca além do último cubo FECHADO do SIH (CONTEXT.md do sih-br-mcp).

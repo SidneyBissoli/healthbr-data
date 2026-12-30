@@ -9,8 +9,9 @@
 # pacotes do sistema pelo espelho apt do executor a cada job. Em 2026-10-23 e
 # em 2026-12-29 esse espelho respondeu a dezenas de kB/s e os passos passaram
 # do limite. Aqui nada vem do apt: só o que a imagem não traz é instalado, do
-# GitHub e do P3M, na biblioteca R_LIBS_USER (que persiste entre as chamadas
-# do mesmo job).
+# GitHub e do P3M, numa biblioteca do job que persiste entre as chamadas.
+# Ela entra por R_LIBS, e não por R_LIBS_USER: a imagem põe a biblioteca dela
+# (do root) na frente da do usuário, e o pak instala na primeira.
 #
 # O contêiner roda com o usuário do executor: o que o R grava na pasta do
 # repositório continua legível e apagável pelos passos seguintes, e o git de
@@ -38,7 +39,7 @@ exec docker run --rm \
   --user "$(id -u):$(id -g)" \
   -v "$RAIZ:$RAIZ" -w "$(pwd)" \
   -v "$BASE:$BASE" \
-  -e HOME="$BASE/home" -e R_LIBS_USER="$BASE/lib" \
+  -e HOME="$BASE/home" -e R_LIBS="$BASE/lib" \
   -e PKG_SYSREQS=false \
   "${ambiente[@]}" \
   "$IMG" "$@"

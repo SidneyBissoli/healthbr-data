@@ -1,0 +1,19 @@
+name: PROVA instalar-do-github (temporário, sai antes do merge)
+on:
+  pull_request:
+permissions:
+  contents: read
+env:
+  PIPE: scripts/pipeline/sih-cubos
+jobs:
+  instalar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash $PIPE/r-na-imagem.sh Rscript $PIPE/instalar-do-github.R SidneyBissoli/healthbR arrow dplyr tidyr purrr stringr cli jsonlite here
+      - run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("sih_status", asNamespace("healthbR")), 1992L %in% healthbR::sih_years("all")); cat("healthbR", as.character(packageVersion("healthbR")), "\n")'
+      - run: bash $PIPE/r-na-imagem.sh Rscript $PIPE/instalar-do-github.R fulvionedel/csapAIH arrow dplyr tidyr readxl cli jsonlite
+      - run: |
+          bash $PIPE/r-na-imagem.sh Rscript -e 'stopifnot(exists("ler_popbr", asNamespace("csapAIH"))); cat("csapAIH", as.character(packageVersion("csapAIH")), "\n")'
